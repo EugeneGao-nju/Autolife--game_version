@@ -1,18 +1,28 @@
 import asyncio
 import json
+import logging
 import os
 import sqlite3
 from contextlib import asynccontextmanager, contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
+from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 ROOT = Path(__file__).resolve().parents[1]
 MAP = json.loads((ROOT / "assets/world.json").read_text())
 DB = Path(os.environ.get("SPIKE_DB", ROOT / ".work/world.sqlite3"))
 INTERVAL = float(os.environ.get("SPIKE_TICK_SECONDS", "5"))
+GENERATION = uuid4().hex
+MIN_RETRY = 0.25
+MAX_RETRY = 10.0
+RECOVERY_PROBE = 30.0
+LOGGER = logging.getLogger(__name__)
+RETRYABLE_CODES = {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_IOERR}
 
 
 @contextmanager
@@ -27,12 +37,14 @@ def transaction():
 
 
 def load(db):
-    return json.loads(db.execute("SELECT body FROM world WHERE id = 1").fetchone()[0])
+    world = json.loads(db.execute("SELECT body FROM world WHERE id = 1").fetchone()[0])
+    return dict(world, generation=GENERATION)
 
 
 def save(db, world):
     world["revision"] += 1
-    db.execute("UPDATE world SET body = ? WHERE id = 1", (json.dumps(world),))
+    persisted = {key: value for key, value in world.items() if key != "generation"}
+    db.execute("UPDATE world SET body = ? WHERE id = 1", (json.dumps(persisted),))
 
 
 def initialize():
@@ -73,35 +85,84 @@ def apply_event(db, world, event):
     return True
 
 
-async def simulate():
+def advance():
     kinds = ("BROWSE", "APPRAISE", "CONSOLIDATE")
-    while True:
-        await asyncio.sleep(INTERVAL)
-        with transaction() as db:
-            world = load(db)
-            tick = world["tick"] + 1
-            event = Cognition(event_id=f"scheduled:{tick}", kind=kinds[(tick - 1) % len(kinds)])
-            apply_event(db, world, event)
-            world["tick"] = tick
-            save(db, world)
+    with transaction() as db:
+        world = load(db)
+        tick = world["tick"] + 1
+        event = Cognition(event_id=f"scheduled:{tick}", kind=kinds[(tick - 1) % len(kinds)])
+        if not apply_event(db, world, event):
+            raise RuntimeError("Scheduled event and world cursor disagree")
+        world["tick"] = tick
+        save(db, world)
+    return tick
+
+
+async def simulate(stop, status):
+    delay = INTERVAL
+    retry = MIN_RETRY
+    while not stop.is_set():
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=delay)
+            return
+        except TimeoutError:
+            pass
+
+        try:
+            tick = await asyncio.to_thread(advance)
+        except Exception as error:
+            code = getattr(error, "sqlite_errorcode", None)
+            retryable = isinstance(error, sqlite3.OperationalError) and (
+                code is not None and (code & 0xFF) in RETRYABLE_CODES
+            )
+            delay = min(retry, MAX_RETRY) if retryable else RECOVERY_PROBE
+            retry = min(delay * 2, MAX_RETRY) if retryable else MIN_RETRY
+            status.update(
+                state="retrying" if retryable else "degraded",
+                consecutive_failures=status["consecutive_failures"] + 1,
+                last_error={
+                    "type": type(error).__name__,
+                    "sqlite_code": getattr(error, "sqlite_errorname", None),
+                    "retryable": retryable,
+                    "at": datetime.now(timezone.utc).isoformat(),
+                },
+                next_attempt_seconds=delay,
+            )
+            LOGGER.exception("World tick failed (%s), next attempt in %.2fs", status["state"], delay)
+        else:
+            status.update(state="running", last_successful_tick=tick, consecutive_failures=0,
+                          next_attempt_seconds=INTERVAL)
+            delay = INTERVAL
+            retry = MIN_RETRY
 
 
 @asynccontextmanager
-async def lifespan(_app):
+async def lifespan(app):
+    global GENERATION
     initialize()
-    task = asyncio.create_task(simulate()) if INTERVAL > 0 else None
+    GENERATION = uuid4().hex
+    stop = asyncio.Event()
+    status = dict(state="running" if INTERVAL > 0 else "disabled", last_successful_tick=None,
+                  consecutive_failures=0, last_error=None, next_attempt_seconds=None)
+    app.state.scheduler = status
+    task = asyncio.create_task(simulate(stop, status)) if INTERVAL > 0 else None
     try:
         yield
     finally:
         if task:
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass
+            stop.set()
+            await task
 
 
 app = FastAPI(title="Autolife Phaser Spike", lifespan=lifespan)
+
+
+@app.get("/api/v1/health")
+async def health():
+    status = app.state.scheduler
+    ready = status["state"] in {"running", "disabled"}
+    return JSONResponse(dict(status, generation=GENERATION), status_code=200 if ready else 503,
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/v1/world")
@@ -115,12 +176,15 @@ class Move(BaseModel):
     x: int
     y: int
     scene: Literal["study", "hall"]
+    generation: str
 
 
 @app.post("/api/v1/move")
 def move(action: Move):
     with transaction() as db:
         world = load(db)
+        if world["generation"] != action.generation:
+            raise HTTPException(409, "World generation changed")
         if world["scene"] != action.scene:
             raise HTTPException(409, "Scene changed")
         scene = MAP["scenes"][world["scene"]]

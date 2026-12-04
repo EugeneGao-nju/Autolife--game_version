@@ -9,7 +9,8 @@
     header, section { margin-bottom: 1rem }
     select { font: inherit }
     canvas { display: block; width: 100%; height: auto; touch-action: none }
-    #message { min-height: 1.5em; color: #f2be83 }
+    #message, #connection { min-height: 1.5em; color: #f2be83 }
+    #connection:empty { display: none }
   </style>
 </head>
 <body>
@@ -20,6 +21,7 @@
   </header>
   <main>
     <div id="game"></div>
+    <p id="connection" role="status">Synchronizing world…</p>
     <p id="message" role="status"></p>
     <section aria-label="World state">
       <div id="position"></div>

@@ -20,7 +20,7 @@ def state():
 
 
 def act(x, y, scene="study"):
-    return main.move(main.Move(x=x, y=y, scene=scene))
+    return main.move(main.Move(x=x, y=y, scene=scene, generation=main.GENERATION))
 
 
 def event(event_id, kind):
@@ -78,3 +78,9 @@ def test_map_parity():
     for room in direct["scenes"].values():
         assert room["spawn"] not in room["walls"] and room["portal"] not in room["walls"]
         assert room["target"] in direct["scenes"]
+
+
+def test_move_rejects_an_old_generation():
+    with pytest.raises(HTTPException, match="World generation changed"):
+        main.move(main.Move(x=3, y=2, scene="study", generation="old"))
+    assert state()["revision"] == 0

@@ -43,3 +43,9 @@ npm --prefix client test
 `assets/world.json` 是服务端的通行、出口和出生点配置。`assets/study.tiled.json` 为原型手工生成的 Tiled 兼容 JSON，包含等距地板、墙层和内嵌 tileset 定义。Phaser 解析 Tiled 层和 tileset，并用同一套自定义投影绘制。`assets/diamond.png` 为本任务程序生成的无第三方素材占位瓦片，随原型提交。Tiled 只覆盖书房的地板和墙层，出口、出生点仍读取直接 JSON。地图一致性测试检查两种格式的尺寸和墙格。
 
 预研数据和事件全部合成，原型不需要密钥或外部认知服务。
+
+## 调度健康与重连
+
+`GET /api/v1/health` 返回调度状态、最近成功 tick、连续失败数和最近一次错误摘要。临时 SQLite 锁或 I/O 错误以 0.25 秒起步指数退避，间隔上限 10 秒。其他错误进入降级状态，每 30 秒探测是否恢复。连续失败期间健康接口返回 HTTP 503；成功后返回 200，保留最近一次故障记录。原型仍以单 Uvicorn 进程运行。
+
+每次启动生成新的 API `generation`，存档的 revision 和事件游标仍保留在 SQLite。浏览器只通过完整的世界查询接受新一代世界；移动请求需携带当前 generation。断线或状态未同步时，客户端暂停发送移动并继续查询。

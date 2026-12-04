@@ -90,3 +90,44 @@
 2. **持久化和认知边界。** 引入 schema 版本、迁移、状态/事件一致性校验、备份恢复演练和保留策略。真实适配器需要受控事件投递、观察反馈、来源及生命周期标记、故障和预算闸门。真实存档与生产参数需要独立授权。
 3. **地图、场景与体验。** 先冻结逻辑坐标和单一地图源，建立类型/内容校验、门和出生点、实例变更持久化。验证多格遮挡、动画与交互状态、移动设备和失败回退，再扩展正式内容。
 4. **发布和阶段门。** 扩展端到端故障矩阵、真实设备及 24 小时稳定性验证；补依赖安全检查、许可证通知、构建与回退记录。框架选型、正式 CI 门禁和生产发布由负责人评审决定。
+
+## 修复验收（TASK-01 至 TASK-05，2026-12-04）
+
+原始审查记录已先提交为 `6a7d060`。以上问题描述及工具输出对应审查基线，以下记录对应预研分支的后续修复。
+
+| 审查项 | 修复与证据 | 修改位置 |
+| --- | --- | --- |
+| R01 / TASK-01 · 已修复 | SQLite BUSY、LOCKED、IOERR 及其扩展码走 0.25–10 秒指数退避。其他异常标为降级，等待人工修复，30 秒探测恢复。故障记录用于日志和健康接口，异常时 HTTP 503，恢复后 200 并保留最近错误摘要。后台 SQLite 工作在线程中执行，关闭时等待在途事务。事件、tick 和 revision 在同一写事务提交；故障恢复依据已提交的游标推进。测试注入一次 IOERR_WRITE、持续 BUSY 和持续 CORRUPT，验证回滚、事件 ID 连续且唯一、健康状态和恢复。 | `server/main.py:88–166`，`tests/test_scheduler.py:33–105` |
+| R03 / TASK-02 · 已修复 | 每次服务生命周期创建新 generation，历史数据库可直接读入。同 generation 只接受非递减 revision，重复快照无须重绘。只有完整、校验通过的 GET 快照可切换 generation，拒绝历史 generation 与过期响应。轮询单飞；移动开始后忽略此前发出的查询响应。同步完成前保留提示并暂停发送移动。服务器拒绝旧 generation 移动。Chromium 测试实际停止进程并从早期 SQLite 备份启动，验证低 revision 同步，故障解除后恢复移动。 | `server/main.py:140–186`，`client/main.ts:49–153`，`client/index.html:24`，`tests/test_world.py:83`，`tests/browser.mjs:178` |
+| R02、R08 / TASK-03 · 已修复 | 保持 Vite 7、esbuild 0.x 和 pytest 9，仅升级补丁或兼容的小版本。Vite 7.3.8 的 esbuild 依赖允许 0.28 系列，锁文件通过 npm override 固定 0.28.1。pytest 输入清单和锁均更新为 9.0.3。冻结安装、类型检查、构建和浏览器均通过。 | `client/package.json:18`、`client/package-lock.json`、`server/requirements.in:3`、`server/requirements.lock:14` |
+| TASK-04、TASK-05 | 原 4 个 Python 用例及 Chromium 主流程保留；新增 4 个 Python 用例并扩展浏览器流程。使用说明补充健康接口和重连语义。 | `tests/test_world.py`、`tests/test_scheduler.py`、`tests/browser.mjs`、原型 `README.md`、本报告 |
+
+### 依赖安全前后对照
+
+审计覆盖 npm 锁内直接和传递依赖（含开发依赖），以及 Python 锁中的全部 18 项。完整告警以 Registry 与 PyPI 公告为准；表内范围是针对原锁版本命中的公告范围。
+
+| 原版本 | 公告、受影响范围 | 修复后 |
+| --- | --- | --- |
+| Vite 7.3.1 | [GHSA-4w7w-66w2-5vf9](https://github.com/advisories/GHSA-4w7w-66w2-5vf9)、[GHSA-p9ff-h696-f583](https://github.com/advisories/GHSA-p9ff-h696-f583) 影响 7.0.0–7.3.1；[GHSA-v2wj-q39q-566r](https://github.com/advisories/GHSA-v2wj-q39q-566r) 影响 7.1.0–7.3.1。 | Vite 7.3.8 |
+| Vite 7.3.1 | [GHSA-v6wh-96g9-6wx3](https://github.com/advisories/GHSA-v6wh-96g9-6wx3)、[GHSA-fx2h-pf6j-xcff](https://github.com/advisories/GHSA-fx2h-pf6j-xcff) 影响 7.0.0–7.3.4（本分支）。[GHSA-698v-4r3x-3vcv](https://github.com/advisories/GHSA-698v-4r3x-3vcv)、[GHSA-r825-w8mm-5pxw](https://github.com/advisories/GHSA-r825-w8mm-5pxw)、[GHSA-587h-7wmj-h5pm](https://github.com/advisories/GHSA-587h-7wmj-h5pm)、[GHSA-9jrq-w75r-8gcw](https://github.com/advisories/GHSA-9jrq-w75r-8gcw)、[GHSA-rq7h-c2jc-7f22](https://github.com/advisories/GHSA-rq7h-c2jc-7f22) 影响 7.0.0–7.3.6（本分支）。 | Vite 7.3.8 |
+| esbuild 0.27.7 | [GHSA-g7r4-m6w7-qqqr](https://github.com/advisories/GHSA-g7r4-m6w7-qqqr)，>=0.27.3、<0.28.1。 | esbuild 0.28.1 |
+| pytest 9.0.2 | [GHSA-6w46-j5rx-g56g](https://github.com/advisories/GHSA-6w46-j5rx-g56g) / CVE-2025-71176，受影响至 9.0.2，Python 审计重复返回同一 PYSEC ID。 | pytest 9.0.3 |
+
+修复前 npm audit 退出 1（两个受影响包，高 1、低 1），pip-audit 退出 1（pytest 一个独立告警）。修复后两项审计退出 0，当前公告库均未返回已知漏洞，`pip check` 退出 0。依赖未因规避告警而删除。Esbuild 安装脚本提示和 Vite chunk 体积提示仍会显示。
+
+### 回归命令及结果
+
+命令在 `prototypes/phaser-spike/` 执行。环境与原审查相同，系统 Chromium 156.0.8078.79。
+
+| 命令 | 修复前 | 修复后 |
+| --- | --- | --- |
+| `PIP_CACHE_DIR="$PWD/.work/pip" .venv/bin/python -m pip install -r server/requirements.lock`、`npm --prefix client --cache "$PWD/.work/npm" ci` | 历史 CI 通过 | 0，冻结依赖均可安装 |
+| `.venv/bin/python -m pytest -q tests --basetemp=.work/pytest` | 0，4 passed；调度故障探针可复现缺陷 | 0，8 passed，含恢复、退避、健康、去重与过期 generation |
+| `npm --prefix client exec -- tsc --noEmit -p client/tsconfig.json`、`npm --prefix client run build` | 0 | 0，构建后仍有大 chunk 提示 |
+| `SPIKE_CHROMIUM="$(command -v chromium)" npm --prefix client test` | 0，原有主流程；过期状态探针可复现缺陷 | 0，保留主流程并覆盖同代重连、过期和重复响应、无效快照重试、低修订备份恢复及后续动作 |
+| `npm --prefix client --cache "$PWD/.work/npm" audit` | 1 | 0，零命中 |
+| `.work/review-audit-venv/bin/pip-audit --disable-pip --no-deps --cache-dir .work/review-pip-audit-cache -r server/requirements.lock` | 1 | 0，零命中 |
+
+### 未解决事项与剩余风险
+
+R04–R07、R09–R11 中超出本次三项修复范围的事项仍待处理，包括只读轮询的锁竞争、通用动作幂等、正式地图契约、全平台遮挡、依赖分发与授权工作。健康状态为进程内数据，重启不会保留历史诊断；退避恢复测试使用故障注入，未验证真实磁盘损坏、跨宿主故障和强杀。generation 用于单一权威进程内的快照代际同步，多实例部署需要另行设计。依赖审计结果反映当前公告库，目标设备、24 小时稳定性和真实认知适配仍未验证。

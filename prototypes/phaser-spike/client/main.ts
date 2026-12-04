@@ -6,6 +6,7 @@ import tiledUrl from '../assets/study.tiled.json?url';
 type Room = keyof typeof map.scenes;
 type World = {
   scene: Room;
+  generation: string;
   position: [number, number];
   revision: number;
   activity: string;
@@ -20,6 +21,7 @@ const halfWidth = map.tileWidth / 2;
 const halfHeight = map.tileHeight / 2;
 const format = document.querySelector<HTMLSelectElement>('#format')!;
 const message = document.querySelector('#message')!;
+const connection = document.querySelector('#connection')!;
 const position = document.querySelector('#position')!;
 const activity = document.querySelector('#activity')!;
 const book = document.querySelector('#book')!;
@@ -27,6 +29,10 @@ const book = document.querySelector('#book')!;
 let world: World | undefined;
 let game: Phaser.Game;
 let moving = false;
+let refreshing = false;
+let synchronized = false;
+let movementSequence = 0;
+const retiredGenerations = new Set<string>();
 
 function project(x: number, y: number) {
   return [originX + (x - y) * halfWidth, originY + (x + y) * halfHeight] as const;
@@ -38,14 +44,79 @@ function tileAt(screenX: number, screenY: number) {
   return { x: Math.round((vertical + horizontal) / 2), y: Math.round((vertical - horizontal) / 2) };
 }
 
+class ActionRejected extends Error {}
+
+function isWorld(value: unknown): value is World {
+  if (!value || typeof value !== 'object') return false;
+  const snapshot = value as Partial<World>;
+  const coordinates = snapshot.position;
+  return typeof snapshot.generation === 'string' && /^[a-f0-9]{32}$/.test(snapshot.generation)
+    && (snapshot.scene === 'study' || snapshot.scene === 'hall')
+    && typeof snapshot.revision === 'number' && Number.isSafeInteger(snapshot.revision) && snapshot.revision >= 0
+    && Array.isArray(coordinates) && coordinates.length === 2 && coordinates.every(Number.isInteger)
+    && coordinates[0] >= 0 && coordinates[0] < map.width && coordinates[1] >= 0 && coordinates[1] < map.height
+    && typeof snapshot.activity === 'string'
+    && (snapshot.book === null || (typeof snapshot.book?.title === 'string'
+      && typeof snapshot.book.assessment === 'string'));
+}
+
 async function request(path: string, init?: RequestInit): Promise<World> {
-  const response = await fetch('/api/v1/' + path, init);
-  if (!response.ok) throw new Error((await response.json()).detail ?? response.statusText);
-  return response.json();
+  const response = await fetch('/api/v1/' + path, { ...init, cache: 'no-store', signal: AbortSignal.timeout(4000) });
+  if (!response.ok) {
+    if (path === 'move' && response.status === 409) {
+      const { detail } = await response.json();
+      if (detail === 'Blocked or non-adjacent tile') throw new ActionRejected(detail);
+    }
+    throw new Error(`World request failed (${response.status})`);
+  }
+  const snapshot: unknown = await response.json();
+  if (!isWorld(snapshot)) throw new Error('Invalid world snapshot');
+  return snapshot;
+}
+
+function applySnapshot(next: World, fullSync: boolean): boolean {
+  if (world) {
+    if (next.generation !== world.generation) {
+      if (!fullSync || retiredGenerations.has(next.generation)) return false;
+      retiredGenerations.add(world.generation);
+    } else {
+      if (next.revision < world.revision) return false;
+      if (next.revision === world.revision) return true;
+    }
+  } else if (!fullSync) {
+    return false;
+  }
+
+  show(next);
+  return true;
+}
+
+function awaitingSync() {
+  synchronized = false;
+  connection.textContent = 'World state not synchronized. Retrying…';
+}
+
+async function refresh() {
+  if (refreshing || moving) return;
+  refreshing = true;
+  const sequence = movementSequence;
+  try {
+    const next = await request('world');
+    if (sequence !== movementSequence) return;
+    if (!applySnapshot(next, true)) {
+      awaitingSync();
+      return;
+    }
+    synchronized = true;
+    connection.textContent = '';
+  } catch {
+    if (sequence === movementSequence) awaitingSync();
+  } finally {
+    refreshing = false;
+  }
 }
 
 function show(next: World) {
-  if (world && next.revision < world.revision) return;
   const previous = world;
   world = next;
   position.textContent = `${next.scene} (${next.position.join(', ')})`;
@@ -60,17 +131,20 @@ function show(next: World) {
 }
 
 async function move(scene: Room, x: number, y: number) {
-  if (moving) return;
+  if (moving || !synchronized || !world) return;
   moving = true;
+  movementSequence += 1;
   try {
-    show(await request('move', {
+    const next = await request('move', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scene, x, y }),
-    }));
+      body: JSON.stringify({ scene, x, y, generation: world.generation }),
+    });
+    if (!applySnapshot(next, false)) awaitingSync();
     message.textContent = '';
   } catch (error) {
-    message.textContent = String(error);
+    if (error instanceof ActionRejected) message.textContent = `Error: ${error.message}`;
+    else awaitingSync();
   } finally {
     moving = false;
   }
@@ -151,14 +225,6 @@ class Boot extends Phaser.Scene {
   }
 
   create() {
-    const refresh = async () => {
-      try {
-        show(await request('world'));
-        if (message.textContent === 'World API unavailable. Retrying…') message.textContent = '';
-      } catch {
-        message.textContent = 'World API unavailable. Retrying…';
-      }
-    };
     format.addEventListener('change', () => {
       if (world?.scene === 'study') game.scene.getScene('study').scene.restart();
     });
