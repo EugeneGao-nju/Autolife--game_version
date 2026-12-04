@@ -13,7 +13,6 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    container: mcr.microsoft.com/playwright:v1.58.2-noble
     timeout-minutes: 15
     defaults:
       run:
@@ -36,4 +35,7 @@ jobs:
       - name: Type check and build
         run: npm --prefix client run build
       - name: Browser integration
-        run: npm --prefix client test
+        run: |
+          export SPIKE_CHROMIUM="$(command -v google-chrome)"
+          test -x "$SPIKE_CHROMIUM"
+          npm --prefix client test

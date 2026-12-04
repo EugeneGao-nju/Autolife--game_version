@@ -31,11 +31,11 @@ SPIKE_CHROMIUM="$(command -v chromium)" npm --prefix client test
 | 认知映射（AT-05） | 合成 BROWSE 新建未读书目，APPRAISE 后变为已读并显示 reading，CONSOLIDATE 显示 sleeping。缺少书目的 APPRAISE 被拒绝。 |
 | 持久化和去重（AT-07 子集） | 退出并重启 Uvicorn，以同一 SQLite 恢复走廊位置、书目、睡眠及 revision 18。重复 BROWSE 返回 `applied: false`，状态完全一致。4 路并发同键请求只应用 1 次，同键异类返回 409。 |
 | 客户端关闭（AT-07 子集） | 触摸回程后关闭 Chromium。同一个 FastAPI 进程从 tick 3 推进到 6，revision 达到 25，书目事件 ID 更新。 |
-| 初步 CI | 原型 workflow 使用 Playwright 1.58.2 官方镜像并执行锁定安装、后端测试、构建和浏览器集成。运行结果见 PR 检查。 |
+| 初步 CI | 原型 workflow 使用 GitHub 托管运行器预装的 Chrome 并执行锁定安装、后端测试、构建和浏览器集成。运行结果见 PR 检查。 |
 
 ## 失败、警告与未验证项
 
-- 首次 GitHub Actions [运行](https://github.com/EugeneGao-nju/Autolife--game_version/actions/runs/47356902885) 的后端测试和构建通过，Chromium 安装步骤退出 1，浏览器测试未执行。细节日志下载被拒绝，故改用含浏览器和系统依赖的版本匹配镜像。
+- 首次 GitHub Actions [运行](https://github.com/EugeneGao-nju/Autolife--game_version/actions/runs/47356902885) 的后端测试和构建通过，Chromium 安装步骤退出 1，浏览器测试未执行。细节日志下载被拒绝。第二次使用 Playwright 官方镜像的[运行](https://github.com/EugeneGao-nju/Autolife--game_version/actions/runs/47357101264)在锁定依赖安装阶段退出 1。最终 workflow 沿用首次通过构建的托管运行器，并直接使用预装 Chrome。
 - 最终本地命令无失败。Vite 报告单个 JS chunk 超过 500 kB。npm 11 提示 esbuild postinstall 未登记，当前锁定安装和构建仍通过。
 - 未验证真实手机及最低规格设备、浏览器矩阵、帧率/切场延迟分位数、Android 封装、24 小时稳定性、强杀/磁盘故障和正式存档备份恢复。触摸证据来自 Chromium 模拟输入。
 - 未运行 Tiled 编辑器往返导出或 Godot 原型。Tiled 输入限定为该手工生成的有限等距地图和单瓦片集；未覆盖多瓦片集、对象层、无限地图、翻转和高度。
