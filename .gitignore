@@ -1,0 +1,46 @@
+# Secrets / production configuration
+.env
+.env.*
+!.env.example
+config.toml
+*.pem
+*.key
+# Dependencies and generated files
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+.vite/
+.cache/
+.work/
+.runtime/
+logs/
+backups/
+saves/
+snapshots/
+playwright-report/
+test-results/
+*.log
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.zip
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
