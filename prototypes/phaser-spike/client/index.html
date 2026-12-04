@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Autolife Phaser Spike</title>
+  <style>
+    body { font: 16px system-ui, sans-serif; background: #101923; color: #e4ecf1; max-width: 720px; margin: auto; padding: 1rem }
+    header, section { margin-bottom: 1rem }
+    select { font: inherit }
+    canvas { display: block; width: 100%; height: auto; touch-action: none }
+    #message { min-height: 1.5em; color: #f2be83 }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Autolife Phaser Spike</h1>
+    <label>Study map <select id="format"><option value="json">Direct JSON</option><option value="tiled">Tiled JSON</option></select></label>
+    <p>Click or tap an adjacent tile to move. Step onto the green tile to switch rooms.</p>
+  </header>
+  <main>
+    <div id="game"></div>
+    <p id="message" role="status"></p>
+    <section aria-label="World state">
+      <div id="position"></div>
+      <div id="activity"></div>
+      <div id="book"></div>
+    </section>
+  </main>
+  <script type="module" src="/main.ts"></script>
+</body>
+</html>

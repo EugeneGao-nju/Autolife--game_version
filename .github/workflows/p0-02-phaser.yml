@@ -1,0 +1,45 @@
+name: P0-02 Phaser spike
+
+on:
+  pull_request:
+    paths:
+      - 'prototypes/phaser-spike/**'
+      - '.github/workflows/p0-02-phaser.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: prototypes/phaser-spike
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install locked dependencies
+        run: |
+          python -m venv .venv
+          PIP_CACHE_DIR="$PWD/.work/pip" .venv/bin/python -m pip install -r server/requirements.lock
+          npm --prefix client --cache "$PWD/.work/npm" ci
+      - name: Backend tests
+        run: .venv/bin/python -m pytest -q tests --basetemp=.work/pytest
+      - name: Type check and build
+        run: npm --prefix client run build
+      - name: Install Chromium
+        working-directory: prototypes/phaser-spike/client
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/prototypes/phaser-spike/.work/browsers
+        run: npx playwright install --with-deps chromium
+      - name: Browser integration
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/prototypes/phaser-spike/.work/browsers
+        run: npm --prefix client test
