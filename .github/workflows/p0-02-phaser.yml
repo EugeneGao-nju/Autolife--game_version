@@ -1,0 +1,46 @@
+name: P0-02 Phaser spike
+
+on:
+  pull_request:
+    paths:
+      - 'prototypes/phaser-spike/**'
+      - '.github/workflows/p0-02-phaser.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: prototypes/phaser-spike
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install locked dependencies
+        run: |
+          python -m venv .venv
+          PIP_CACHE_DIR="$PWD/.work/pip" .venv/bin/python -m pip install -r server/requirements.lock
+          npm --prefix client --cache "$PWD/.work/npm" ci
+      - name: Backend tests
+        run: .venv/bin/python -m pytest -q tests --basetemp=.work/pytest
+      - name: Type check and build
+        run: npm --prefix client run build
+      - name: Browser integration
+        run: |
+          export SPIKE_CHROMIUM="$(command -v google-chrome)"
+          test -x "$SPIKE_CHROMIUM"
+          npm --prefix client test
+      - name: Browser failure detection
+        run: |
+          export SPIKE_CHROMIUM="$(command -v google-chrome)"
+          test -x "$SPIKE_CHROMIUM"
+          node tests/browser-negative.mjs

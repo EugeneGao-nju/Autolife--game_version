@@ -1,0 +1,54 @@
+{
+  "width": 10,
+  "height": 10,
+  "tileWidth": 64,
+  "tileHeight": 32,
+  "scenes": {
+    "study": {
+      "spawn": [
+        2,
+        2
+      ],
+      "walls": [
+        [
+          4,
+          4
+        ],
+        [
+          5,
+          4
+        ]
+      ],
+      "portal": [
+        3,
+        2
+      ],
+      "target": "hall"
+    },
+    "hall": {
+      "spawn": [
+        2,
+        2
+      ],
+      "walls": [
+        [
+          6,
+          3
+        ],
+        [
+          6,
+          4
+        ],
+        [
+          6,
+          5
+        ]
+      ],
+      "portal": [
+        1,
+        2
+      ],
+      "target": "study"
+    }
+  }
+}
