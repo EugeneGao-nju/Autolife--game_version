@@ -112,6 +112,8 @@ async function monitoredPage(options) {
   return page;
 }
 
+let phase = "startup";
+
 async function run() {
   api = startApi(0);
   await ready(apiOrigin + '/api/v1/world', api);
@@ -164,6 +166,7 @@ async function run() {
   const pixel = (x, y) => canvas.evaluate((element, [sx, sy]) =>
     Array.from(element.getContext('2d').getImageData(sx, sy, 1, 1).data), [x, y]);
 
+  phase = 'JSON/Tiled movement and portals';
   await at('study (2, 2)');
   assert.equal(await page.locator('#game').getAttribute('data-map'), 'json');
   await walk(2, 3);
@@ -207,6 +210,7 @@ async function run() {
   await at('study (2, 2)');
   console.log('PASS: JSON/Tiled maps, pointer movement, wall rejection, two occlusion pixels, round-trip portals');
 
+  phase = 'cognition and persisted restart';
   await cognition('BROWSE', 'spike-browse');
   await text('#book', 'Synthetic field notes (unread)');
   await cognition('APPRAISE', 'spike-appraise');
@@ -228,6 +232,7 @@ async function run() {
   console.log(`PASS: cognition UI, persisted restart and event deduplication (revision ${previous.revision})`);
 
   await stop(api);
+  phase = 'touch and closed browser';
   api = startApi(0.25);
   await ready(apiOrigin + '/api/v1/world', api);
   browser = await launchBrowser();
@@ -265,6 +270,7 @@ async function run() {
   await stop(api);
   api = startApi(0);
   await ready(apiOrigin + '/api/v1/world', api);
+  phase = 'disconnect and backup recovery';
   const old = await getWorld();
   browser = await launchBrowser();
   const reconnect = await monitoredPage();
@@ -341,6 +347,12 @@ async function run() {
 
 try {
   await Promise.race([browserFailure, run()]);
+} catch (error) {
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    const details = `${phase}: ${error.stack ?? error}`.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+    console.error(`::error::${details}`);
+  }
+  throw error;
 } finally {
   await closeBrowser();
   await Promise.all([stop(web), stop(api)]);
