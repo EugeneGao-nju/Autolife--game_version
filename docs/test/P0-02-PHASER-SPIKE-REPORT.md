@@ -46,3 +46,25 @@ SPIKE_CHROMIUM="$(command -v chromium)" npm --prefix client test
 直接 JSON 与 Tiled 的重复墙格可能漂移，目前靠测试校验。正式内容流程需指定单一来源并校验出口和出生点。按脚点排序适用于本次单格矩形，复杂家具、多格和透明遮挡仍需样例。500 ms 轮询与单 SQLite 写入适用于原型；仍需衡量移动网络成本和并发压力。单进程调度可在浏览器关闭后执行，宿主退出会停止调度且没有停机补算。当前事件去重只覆盖认知事件；动作幂等、正式协议、鉴权与迁移另行评审。
 
 原型和 CI 位于预研分支。正式代码目录未写入游戏实现。回退可撤销原型及 workflow 提交；没有生产数据迁移。选型仍待负责人批准。参见 [ADR-002 草案](../adr/ADR-002-game-framework.md)。
+
+## 合并前修复分支补充验证
+
+分支 `fix/p0-02-acceptance` 基于 PR #1 的 `d60939b89ea781d38fcb20cb72ffdaad290adfb1`。PR #1 保留原历史。新增 17 个 pytest 用例及 4 个 Chromium 失败注入场景，原有主流程保留。使用 Python 3.12.14、Node 24.22.3、SQLite 3.53.1、Chromium 156.0.8078.79。
+
+从原型根执行以下命令。本地每条命令退出 0，负向验证的四个 E2E 子进程分别退出 1，由外层测试验证退出码和诊断。
+
+```bash
+.venv/bin/python -m pytest -q tests --basetemp=.work/acceptance-fix-pytest
+.venv/bin/python -m pytest -q tests/test_acceptance.py -k 'concurrent or replayed or restart or receipt or reader' --basetemp=.work/acceptance-fix-concurrency
+npm --prefix client exec -- tsc --noEmit -p client/tsconfig.json
+npm --prefix client run build
+SPIKE_CHROMIUM="$(command -v chromium)" npm --prefix client test
+SPIKE_CHROMIUM="$(command -v chromium)" node tests/browser-negative.mjs
+npm --prefix client --cache "$PWD/.work/npm" audit
+.work/review-audit-venv/bin/pip-audit --disable-pip --no-deps --cache-dir .work/review-pip-audit-cache -r server/requirements.lock
+```
+
+- 全部 25 个 pytest 通过。定向并发、重试、重启、回执回滚及 SQLite 读取异常验证中 8 个通过。
+- TypeScript 类型检查、Vite 正式构建和 Chromium E2E 均通过。两房间往返、认知事件去重、SQLite 重启恢复、浏览器关闭后继续 tick、低 revision 备份恢复后正常移动仍通过。
+- 页面异常、未处理拒绝、页面崩溃和关键 GET 请求失败的四个负向用例均验证了非零退出。npm audit 和 pip-audit 均为零已知漏洞。大 chunk 警告仍存在。
+- 详细前后对比和未验证事项见 [工程审查报告](P0-02-CODE-REVIEW.md)。本轮使用合成数据，真实模型调用为 0。

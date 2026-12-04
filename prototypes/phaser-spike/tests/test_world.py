@@ -1,6 +1,7 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
@@ -20,7 +21,8 @@ def state():
 
 
 def act(x, y, scene="study"):
-    return main.move(main.Move(x=x, y=y, scene=scene, generation=main.GENERATION))
+    return main.move(main.Move(x=x, y=y, scene=scene, generation=main.GENERATION,
+                               request_id=uuid4(), expected_revision=state()["revision"]))
 
 
 def event(event_id, kind):
@@ -82,5 +84,6 @@ def test_map_parity():
 
 def test_move_rejects_an_old_generation():
     with pytest.raises(HTTPException, match="World generation changed"):
-        main.move(main.Move(x=3, y=2, scene="study", generation="old"))
+        main.move(main.Move(x=3, y=2, scene="study", generation="old",
+                            request_id=uuid4(), expected_revision=0))
     assert state()["revision"] == 0

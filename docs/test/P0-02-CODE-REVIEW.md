@@ -135,3 +135,16 @@ R04–R07、R09–R11 中超出本次三项修复范围的事项仍待处理，�
 ### GitHub Actions
 
 修复提交 `b17b5d1c26c1cbded2d512940db71d98b4219f06` 的 `verify` 作业成功。锁定依赖安装、pytest、TypeScript/Vite 构建和浏览器集成全部通过。后续仅追加本段 CI 证据，未改变受测实现。[GitHub Actions 运行](https://github.com/EugeneGao-nju/Autolife--game_version/actions/runs/47360518435)
+
+## 合并前独立修复分支
+
+基线 `d60939b89ea781d38fcb20cb72ffdaad290adfb1`（PR #1），远端 `main` 的 `cfcb05f` 已包含在基线历史内。修复分支为 `fix/p0-02-acceptance`。
+
+| 问题 | 验收基线 | 修复后证据与位置 |
+| --- | --- | --- |
+| R10 浏览器故障漏报 | 注入页面异常，测试只打印日志且退出 0。 | `tests/browser.mjs` 为每个页面监控异常、崩溃、提前关闭、浏览器断开、关键请求传输和 HTTP 失败。预期断线与预期移动 409 只在相应用例内允许。负向测试分别注入 pageerror、未处理 Promise 拒绝、Chromium 页面崩溃和关键 GET 中断；`tests/browser-negative.mjs` 对每种情形断言运行器退出 1 及相应诊断。CI 执行该验证。 |
+| R05 移动重放 | 相邻位置改变后，旧请求能够再次移动角色。 | `server/main.py` 在同一 SQLite 写事务内校验 generation、查询请求记录、检查 revision 并提交状态与结果。`client/main.ts` 发送 UUID 和预期修订号。原样重试返回同一结果，换载荷复用 ID 被拒，拒绝结果也被保存。并发同键只移动一次，两个同 revision 不同键只有一个成功。旧 generation 重启后返回 409，历史回执仍保存在数据库。模拟回执写入失败后世界状态回滚。 |
+| R06 地图数据 | 越界出生点可被持久化；尺寸不符的 Tiled 数据可触发运行时异常。 | `server/maps.py` 在服务初始化前检查场景结构、正整数尺寸、实体坐标、重复及阻挡墙格、出口和目标、Tiled 地板/墙体数据与 tileset。越界点、非法目标、非法尺寸、缺场景和 Tiled 截断等用例得到明确校验错误，启动失败测试确认没有创建数据库。 |
+| R04 存储读锁 | 普通世界读取等待约 5 秒后返回无解释的 500。 | `server/main.py` 的读路径不取得 SQLite 写保留锁。真实锁测试验证 `BEGIN IMMEDIATE` 仍可读取、独占锁释放后重试成功；持续独占锁返回 503 + `Retry-After`，损坏文件返回结构化 500 并记录日志。 |
+
+本次依赖与框架版本保持不变。请求回执未配置清理策略；若认知 tick 抢先提交，移动可能因修订号变化而收到 409，客户端同步后由用户发起新动作。单进程、固定 E2E 端口、真实磁盘故障、多实例、素材再分发许可及更广泛 Tiled 格式仍未验收。浏览器测试仍通过测试路由模拟断线；真正多设备和长时运行另行验证。完整命令见 [P0-02 技术验证报告](P0-02-PHASER-SPIKE-REPORT.md)。

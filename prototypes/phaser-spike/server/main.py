@@ -6,15 +6,19 @@ import sqlite3
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from time import sleep
 from typing import Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from .maps import Room, load_maps
 
 ROOT = Path(__file__).resolve().parents[1]
-MAP = json.loads((ROOT / "assets/world.json").read_text())
+ASSETS = ROOT / "assets"
+MAP = {}
 DB = Path(os.environ.get("SPIKE_DB", ROOT / ".work/world.sqlite3"))
 INTERVAL = float(os.environ.get("SPIKE_TICK_SECONDS", "5"))
 GENERATION = uuid4().hex
@@ -22,7 +26,15 @@ MIN_RETRY = 0.25
 MAX_RETRY = 10.0
 RECOVERY_PROBE = 30.0
 LOGGER = logging.getLogger(__name__)
-RETRYABLE_CODES = {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_IOERR}
+LOCK_CODES = {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}
+RETRYABLE_CODES = LOCK_CODES | {sqlite3.SQLITE_IOERR}
+READ_TIMEOUT = 0.15
+READ_BACKOFF = (0.025, 0.05)
+
+
+def sqlite_code(error):
+    code = getattr(error, "sqlite_errorcode", None)
+    return code & 0xFF if code is not None else None
 
 
 @contextmanager
@@ -48,10 +60,15 @@ def save(db, world):
 
 
 def initialize():
+    global MAP
+    MAP = load_maps(ASSETS)
     DB.parent.mkdir(parents=True, exist_ok=True)
     with transaction() as db:
         db.execute("CREATE TABLE IF NOT EXISTS world (id INTEGER PRIMARY KEY, body TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS cognition (id TEXT PRIMARY KEY, kind TEXT NOT NULL)")
+        db.execute("""CREATE TABLE IF NOT EXISTS move_requests (
+            id TEXT PRIMARY KEY, payload TEXT NOT NULL, result TEXT NOT NULL, status INTEGER NOT NULL
+        )""")
         initial = dict(scene="study", position=MAP["scenes"]["study"]["spawn"],
                        activity="idle", book=None, revision=0, tick=0)
         db.execute("INSERT OR IGNORE INTO world VALUES (1, ?)", (json.dumps(initial),))
@@ -111,9 +128,8 @@ async def simulate(stop, status):
         try:
             tick = await asyncio.to_thread(advance)
         except Exception as error:
-            code = getattr(error, "sqlite_errorcode", None)
             retryable = isinstance(error, sqlite3.OperationalError) and (
-                code is not None and (code & 0xFF) in RETRYABLE_CODES
+                sqlite_code(error) in RETRYABLE_CODES
             )
             delay = min(retry, MAX_RETRY) if retryable else RECOVERY_PROBE
             retry = min(delay * 2, MAX_RETRY) if retryable else MIN_RETRY
@@ -168,39 +184,81 @@ async def health():
 @app.get("/api/v1/world")
 def read_world(response: Response):
     response.headers["Cache-Control"] = "no-store"
-    with transaction() as db:
-        return load(db)
+    for delay in (*READ_BACKOFF, None):
+        try:
+            db = sqlite3.connect(DB, timeout=READ_TIMEOUT)
+            try:
+                return load(db)
+            finally:
+                db.close()
+        except sqlite3.Error as error:
+            code = sqlite_code(error)
+            if code in LOCK_CODES and delay is not None:
+                sleep(delay)
+                continue
+            if code in RETRYABLE_CODES:
+                raise HTTPException(503, "World storage temporarily unavailable",
+                                    headers={"Retry-After": "1"}) from error
+            LOGGER.exception("World storage read failed")
+            raise HTTPException(500, "World storage read failed") from error
 
 
 class Move(BaseModel):
-    x: int
-    y: int
-    scene: Literal["study", "hall"]
+    x: int = Field(strict=True)
+    y: int = Field(strict=True)
+    scene: Room
     generation: str
+    request_id: UUID
+    expected_revision: int = Field(strict=True, ge=0)
+
+
+def apply_move(db, world, action):
+    if world["revision"] != action.expected_revision:
+        raise HTTPException(409, "World revision changed")
+    if world["scene"] != action.scene:
+        raise HTTPException(409, "Scene changed")
+    scene = MAP["scenes"][world["scene"]]
+    x, y = action.x, action.y
+    previous_x, previous_y = world["position"]
+    position = [x, y]
+    if (not (0 <= x < MAP["width"] and 0 <= y < MAP["height"])
+            or position in scene["walls"]
+            or abs(previous_x - x) + abs(previous_y - y) != 1):
+        raise HTTPException(409, "Blocked or non-adjacent tile")
+    if position == scene["portal"]:
+        world["scene"] = scene["target"]
+        position = MAP["scenes"][world["scene"]]["spawn"]
+    world["position"] = position
+    save(db, world)
+    return world
 
 
 @app.post("/api/v1/move")
 def move(action: Move):
+    request_id = str(action.request_id)
+    payload = action.model_dump_json(exclude={"request_id"})
     with transaction() as db:
         world = load(db)
         if world["generation"] != action.generation:
             raise HTTPException(409, "World generation changed")
-        if world["scene"] != action.scene:
-            raise HTTPException(409, "Scene changed")
-        scene = MAP["scenes"][world["scene"]]
-        x, y = action.x, action.y
-        previous_x, previous_y = world["position"]
-        position = [x, y]
-        if (not (0 <= x < MAP["width"] and 0 <= y < MAP["height"])
-                or position in scene["walls"]
-                or abs(previous_x - x) + abs(previous_y - y) != 1):
-            raise HTTPException(409, "Blocked or non-adjacent tile")
-        if position == scene["portal"]:
-            world["scene"] = scene["target"]
-            position = MAP["scenes"][world["scene"]]["spawn"]
-        world["position"] = position
-        save(db, world)
-        return world
+        existing = db.execute("SELECT payload, result, status FROM move_requests WHERE id = ?",
+                              (request_id,)).fetchone()
+        if existing:
+            previous_payload, saved, status = existing
+            if previous_payload != payload:
+                raise HTTPException(409, "Request ID already used with a different move")
+            result = json.loads(saved)
+        else:
+            try:
+                result = apply_move(db, world, action)
+                status = 200
+            except HTTPException as error:
+                result, status = error.detail, error.status_code
+            db.execute("INSERT INTO move_requests VALUES (?, ?, ?, ?)",
+                       (request_id, payload, json.dumps(result), status))
+    if status != 200:
+        raise HTTPException(status, result)
+    return result
 
 
 @app.post("/api/v1/cognition")

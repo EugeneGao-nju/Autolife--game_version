@@ -39,3 +39,8 @@ jobs:
           export SPIKE_CHROMIUM="$(command -v google-chrome)"
           test -x "$SPIKE_CHROMIUM"
           npm --prefix client test
+      - name: Browser failure detection
+        run: |
+          export SPIKE_CHROMIUM="$(command -v google-chrome)"
+          test -x "$SPIKE_CHROMIUM"
+          node tests/browser-negative.mjs

@@ -130,6 +130,15 @@ function show(next: World) {
   }
 }
 
+function moveRequestId(): string {
+  // randomUUID is restricted to secure contexts; getRandomValues also works on local HTTP.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
+
 async function move(scene: Room, x: number, y: number) {
   if (moving || !synchronized || !world) return;
   moving = true;
@@ -138,7 +147,10 @@ async function move(scene: Room, x: number, y: number) {
     const next = await request('move', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scene, x, y, generation: world.generation }),
+      body: JSON.stringify({
+        scene, x, y, generation: world.generation,
+        request_id: moveRequestId(), expected_revision: world.revision,
+      }),
     });
     if (!applySnapshot(next, false)) awaitingSync();
     message.textContent = '';
