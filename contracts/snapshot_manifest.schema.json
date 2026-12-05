@@ -1,0 +1,291 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Autolife joint snapshot manifest v1 (Proposed)",
+  "type": "object",
+  "required": [
+    "manifest_version",
+    "snapshot_id",
+    "world_id",
+    "timeline_id",
+    "world_generation",
+    "registry_revision",
+    "created_at",
+    "code_commit",
+    "parent_snapshot_id",
+    "domain_versions",
+    "cursors",
+    "files",
+    "resources",
+    "validation_report"
+  ],
+  "properties": {
+    "manifest_version": {
+      "const": 1
+    },
+    "snapshot_id": {
+      "$ref": "#/$defs/id"
+    },
+    "world_id": {
+      "$ref": "#/$defs/id"
+    },
+    "timeline_id": {
+      "$ref": "#/$defs/id"
+    },
+    "world_generation": {
+      "$ref": "#/$defs/id"
+    },
+    "registry_revision": {
+      "$ref": "#/$defs/safe_integer"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "code_commit": {
+      "type": "string",
+      "minLength": 40,
+      "maxLength": 40,
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "parent_snapshot_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "domain_versions": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/domain_version"
+      }
+    },
+    "cursors": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/cursor"
+      }
+    },
+    "files": {
+      "type": "array",
+      "minItems": 4,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/file"
+      },
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "required": [
+              "role"
+            ],
+            "properties": {
+              "role": {
+                "const": "world_db"
+              }
+            }
+          },
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": [
+              "role"
+            ],
+            "properties": {
+              "role": {
+                "const": "cognition_db"
+              }
+            }
+          }
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": [
+              "role"
+            ],
+            "properties": {
+              "role": {
+                "const": "personality_file"
+              }
+            }
+          }
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": [
+              "role"
+            ],
+            "properties": {
+              "role": {
+                "const": "validation_report"
+              }
+            }
+          },
+          "maxContains": 1
+        }
+      ]
+    },
+    "resources": {
+      "type": "array",
+      "minItems": 0,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/resource"
+      }
+    },
+    "validation_report": {
+      "$ref": "#/$defs/relative_path"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+    },
+    "relative_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
+      "not": {
+        "pattern": "[^A-Za-z0-9._/-]"
+      }
+    },
+    "safe_integer": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "sha256": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "file": {
+      "type": "object",
+      "required": [
+        "path",
+        "role",
+        "bytes",
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/relative_path"
+        },
+        "role": {
+          "enum": [
+            "world_db",
+            "cognition_db",
+            "personality_file",
+            "mind_file",
+            "dependency",
+            "validation_report"
+          ]
+        },
+        "bytes": {
+          "$ref": "#/$defs/safe_integer"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "additionalProperties": false
+    },
+    "domain_version": {
+      "type": "object",
+      "required": [
+        "domain",
+        "schema_version",
+        "contract_version"
+      ],
+      "properties": {
+        "domain": {
+          "$ref": "#/$defs/id"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/id"
+        },
+        "contract_version": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "additionalProperties": false
+    },
+    "cursor": {
+      "type": "object",
+      "required": [
+        "domain",
+        "kind",
+        "file",
+        "locator"
+      ],
+      "properties": {
+        "domain": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "$ref": "#/$defs/id"
+        },
+        "file": {
+          "$ref": "#/$defs/relative_path"
+        },
+        "locator": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "additionalProperties": false
+    },
+    "resource": {
+      "type": "object",
+      "required": [
+        "domain",
+        "resource_id",
+        "version",
+        "sha256",
+        "locator_kind",
+        "locator"
+      ],
+      "properties": {
+        "domain": {
+          "$ref": "#/$defs/id"
+        },
+        "resource_id": {
+          "$ref": "#/$defs/id"
+        },
+        "version": {
+          "$ref": "#/$defs/id"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "locator_kind": {
+          "enum": [
+            "bundle_path",
+            "trusted_registry"
+          ]
+        },
+        "locator": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
