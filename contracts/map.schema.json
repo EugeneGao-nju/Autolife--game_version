@@ -1,0 +1,471 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "map.schema.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 2
+    },
+    "template_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "template_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "name",
+        "category"
+      ],
+      "additionalProperties": false
+    },
+    "grid": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "orientation": {
+          "const": "isometric_2_1"
+        },
+        "tile_width": {
+          "const": 64
+        },
+        "tile_height": {
+          "const": 32
+        },
+        "meters_per_cell": {
+          "const": 1
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "orientation",
+        "tile_width",
+        "tile_height",
+        "meters_per_cell"
+      ],
+      "additionalProperties": false
+    },
+    "tile_dictionary": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[1-9][0-9]*(?![\\s\\S])"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "asset_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "walkable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "asset_id",
+          "walkable"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "layers": {
+      "type": "object",
+      "properties": {
+        "ground": {
+          "type": "object",
+          "properties": {
+            "encoding": {
+              "const": "dense"
+            },
+            "data": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 1
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "encoding",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "decoration": {
+          "type": "object",
+          "properties": {
+            "encoding": {
+              "const": "sparse"
+            },
+            "data": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "position": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2147483647
+                      },
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2147483647
+                      },
+                      {
+                        "const": 0
+                      }
+                    ],
+                    "items": false,
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "asset_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "position",
+                  "asset_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "encoding",
+            "data"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "ground",
+        "decoration"
+      ],
+      "additionalProperties": false
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "edge_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "from_vertex": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "to_vertex": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "z": {
+            "const": 0
+          },
+          "definition_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "definition_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "state": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "edge_id",
+          "from_vertex",
+          "to_vertex",
+          "z",
+          "definition_id",
+          "definition_version",
+          "state"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "initial_entities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "local_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "definition_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "definition_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "position": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              {
+                "const": 0
+              }
+            ],
+            "items": false,
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "rotation": {
+            "enum": [
+              0,
+              90,
+              180,
+              270
+            ]
+          },
+          "state": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "local_id",
+          "definition_id",
+          "definition_version",
+          "position",
+          "rotation",
+          "state"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "spawn_points": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "position": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              {
+                "const": 0
+              }
+            ],
+            "items": false,
+            "minItems": 3,
+            "maxItems": 3
+          }
+        },
+        "required": [
+          "id",
+          "position"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "portals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "position": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              {
+                "const": 0
+              }
+            ],
+            "items": false,
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "target_scene": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_spawn": {
+            "type": "string",
+            "minLength": 1
+          },
+          "edge_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "position",
+          "target_scene",
+          "target_spawn"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "trigger_regions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                },
+                {
+                  "const": 0
+                }
+              ],
+              "items": false,
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "event_type": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "cells",
+          "event_type"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "render_policy": {
+      "type": "object",
+      "properties": {
+        "wall_mode": {
+          "enum": [
+            "cutaway",
+            "full"
+          ]
+        },
+        "dynamic_occlusion": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "wall_mode",
+        "dynamic_occlusion"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "template_id",
+    "template_version",
+    "metadata",
+    "grid",
+    "tile_dictionary",
+    "layers",
+    "edges",
+    "initial_entities",
+    "spawn_points",
+    "portals",
+    "trigger_regions",
+    "render_policy"
+  ],
+  "additionalProperties": false
+}
