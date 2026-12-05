@@ -1,4 +1,4 @@
-# 场景数据契约 v1.0.0-rc.2
+# 场景数据契约 v1.0.0-rc.3
 状态：候选，非数据库 DDL。参见 SCENE_SYSTEM、SCENE_DECISIONS、MAP_DATA_CONTRACT 及 ../../contracts/scene.schema.json。
 ## 1 数据边界
 Schema 定义权威场景注册表导出包（不是客户端授权视图、地图模板、完整世界存档或命令）。世界与时间线标识、generation、registry_revision、schema_version 分离。ID 不依赖名称，世界内稳定；历史按世界+时间线+ID 解释，分支继承历史，不跨分支自动合并。地图实例以稳定 map_instance_id 引用，模板版本及实际地图内容由地图契约管理，不复制地面数组。地图模板出生点和触发区为物理锚点，portal 模板实例化输入在注册时解析为场景权威边。地图运行导出保留既有 portal 形状的只读投影，注册表为恢复权威；导入及投影核对见补充规范。
@@ -10,8 +10,9 @@ Schema 定义权威场景注册表导出包（不是客户端授权视图、地�
 |Location|location_id,region_id,name,kind|恰一 Region|
 |Scene|scene_id,location_id,map_instance_id,name,shape,tags,origin,existence,runtime,scene_revision,policy_ref,environment_ref|存在/废弃等已建实例；归档保留引用但非活动地图|
 |SpatialGroup|group_id,name,location_ids,scene_ids|辅助分组非归属|
-|Portal|portal_id,source_scene_id,source_anchor,target_scene_id,target_spawn_id,type,trigger,lifetime,status,hidden,paired_portal_id,edge_id,condition_ref,lifetime_rule_ref,quota_ref,traversal_duration,revision|有向边，门状态不复制|
-|Tombstone|scene_id,last_known_name,deleted_event_id,successor_scene_ids,archive_ref|删除身份及历史|
+|Portal|portal_id,source_scene_id,source_anchor,target_scene_id,target_spawn_id,type,trigger,lifetime,status,transit_mode,hidden,paired_portal_id,edge_id,condition_ref,lifetime_rule_ref,quota_ref,traversal_duration,revision|有向边，门状态不复制|
+|Tombstone|object_type,object_id,last_known_name,deleted_event_id,successors,archive_ref|当前删除索引；successors 为同类带类型身份引用列表，允许空|
+|PendingEntry|pending_id,realm_id,entry_rule_ref,cause_event_id,revision|SCENE 管理的待生成入口，不能通行|
 |Realm|realm_id,location_id,scene_ids,exit_policy_ref,generation_event_id|秘境关联，仍在归属树中|
 规划/创建任务、改造操作状态独立于正式记录；在途、占用、实体、授权、知识和快照由相应系统管理，以引用关联。
 ## 3 语义验证
@@ -22,7 +23,26 @@ Observation/Knowledge：observer_id,world_id,timeline_id,scene_id 或 clue_id,ex
 Event：event_id,world_id,timeline_id,scene_id,actor_id,source,event_type,world_tick,recorded_at,revision_before/after,cause_event_id,change_ref,retention_class；跨场景事件可关联多个受影响 ID。表现不进入权威历史，审计受保护。
 Snapshot：snapshot_id,world_id,timeline_id,scene_ids,scope,dependency_versions,event_cursor,hashes,created_at；记录地图与实体范围、关联权限、通道、环境、历史及冲突；联合存档按 W-038/042，不复制活跃 WAL。局部恢复不自动改变认知，复制采用新身份。字段最终由对应系统细化。
 ## 5 版本与迁移
-schema_version 是结构格式；map template/definition version 不可变；scene_revision 和 portal revision 是权威变更计数；registry_revision 用于结构变化；world_generation 恢复时更新，时间线分支另 ID。不得用全局 tick 伪造局部修改。所有受影响版本事务内更新。未知字段核心结构拒绝；演进需版本化及联合备份副本验证，失败保留原状态。Schema v2 为 rc.2 候选新格式（rc.1 尚未发布），不宣称与地图 schema_version=2 是同一版本。当前未实现验证器或数据库。
+schema_version 是结构格式；map template/definition version 不可变；scene_revision 和 portal revision 是权威变更计数；registry_revision 用于结构变化；world_generation 恢复时更新，时间线分支另 ID。不得用全局 tick 伪造局部修改。所有受影响版本事务内更新。未知字段核心结构拒绝；演进需版本化及联合备份副本验证，失败保留原状态。Schema v3 为 rc.3 候选新格式（v1/v2 均未正式发布），不宣称与地图 schema_version=2 是同一版本。当前未实现验证器或数据库。
 
-## 6 rc.2 附加结构与不变量
-realm_root_region_id 可空（尚无秘境），非空指向唯一受保护 realm Region；realm Location 全部归属于它，每个秘境与一个地点一一对应，成员恰为该地点所有场景。Tombstone 增加 object_type=region/location/scene（保留原 scene_id 字段改名 object_id），当前活体索引不与同类型当前 tombstone 共存，历史永久保留删除/恢复事件。Portal quota_ref 仅 single_use 必填，独立边默认不同配额引用，共享需显式同一引用；配额记录由场景系统权威管理，注册表导出 quotas（quota_id,remaining,reserved,revision），reserved<=remaining 由 L2/L3 检查。conditional/forced 必须有 condition_ref，永久边不可 expired/consumed，非 single_use 不可 consumed。所有版本与时长整数不超过 JS MAX_SAFE_INTEGER，耗尽前停止写入并通过获批迁移升级格式，不回绕。ID 非纯空白。冻结居民、随机结果、历史、出口承诺与视图数据属于各权威系统的逻辑记录，不是 registry Schema 的所有内容。字段及语义见 [补充规范](SCENE_REVIEW_RESOLUTION.md)。
+## 6 注册表字段约束
+管理根可空（尚未建根），非空须为唯一受保护 realm Region；realm Location 归属于它并与 realm 一一对应，成员恰为地点的场景。pending_entries 解析 realm、规则及因果事件，因果键及 pending_id 唯一，生成完成原子移除待生成记录并持久保存回执。Tombstone 统一类型身份键，当前索引与同身份当前存在记录互斥；恢复同一身份从当前删除索引移除，历史删除事件、快照及引用永久可追溯。successors 仅用于同类型继承，须存在且禁止自指/循环，不参与权限推导。
+
+Portal 的 transit_mode 为 ordinary/magic，magic 只允许 teleport。模板普通导入缺省 ordinary，只有显式授权的运行注册配置可以标记 magic。temporary/periodic 必须有有效世界时间规则，single_use 独立绑定 quota_ref，可附加时间规则；凡 expired 必须有规则证明已到期，行政停用改用 disabled。permanent 只能 enabled/disabled；额度耗尽与到期的持久顺序由 ACTION/TIME 裁定，共用额度耗尽时同事务标记尚未 expired 的关联边为 consumed，不覆盖已提交的 expired 状态。条件/强制要求条件引用。配额 reserved≤remaining，引用、互反及唯一和归档通行由 L2/L3 执行。
+
+L1 所有核心结构拒绝附加字段；L2 拒绝重复逻辑键、无效状态及数值；L3 核对跨记录、地图、规则、授权、归档和保障。错误携带内部字段路径，外部只回授权诊断。整数0..9007199254740991用于版本、时间与时长，耗尽停止写入并批准迁移，坐标按冻结地图 int32。传输层按原始 UTF-8 字节解析、拒绝非法 Unicode 标量、重复键和非有限数值，在 binary64 之前比较精确十进制是否为整数及是否越界。接受数值等价的整数指数形式，拒绝被舍入成整数的分数。ID 以 UTF-8 字节精确比较，不裁剪或归一；至少有一个不属于 Unicode White_Space 固定表或 U+FEFF 的标量。Schema 使用显式码点集，跨 Python/ECMAScript 一致，禁止以运行时 `strip/\S` 代替。冻结模板 ID 仍按原格式读入，通过稳定映射进入注册表；不改变地图 Schema。
+
+## 7 领域权威与写入接口
+
+以下记录均包含 world_id、timeline_id 和具有权威写入含义时的 world_generation；旧世代写入拒绝。表中接口为逻辑边界。关联键与占用条件须在同一 SQLite 权威写事务检查，独立存储由持久 outbox 递交，不假设跨库事务。
+
+| 权威记录 | 最小字段与唯一键 | 状态、写入与校验 |
+| --- | --- | --- |
+| SCENE + ACTION 退出义务 | guarantee_id、realm_id、actor_id、visit_id、landing_lease_id、service_id、capacity_plan_ref、policy_ref、legal_interval、queue_seq、status、revision；同一 actor/realm/visit 唯一 | join/realmify/rupture 校验全部义务后 admitted；request_exit 后 queued；同一行动 settle 后 redeemed。替换方案保留访问身份与排队顺序。持久容量计划含实际路径或受控返回能力、可再生容量/时隙、独占落点、排他消耗键及版本。角色无法以普通通道配额消费该义务。 |
+| ACTION + MAP/ENTITY 行程及应急 | action_id、actor_id、mode、source_claim_id、target_lease_id、emergency_lease_id、quota_reservation_id、expiry_tick、arrival_tick、phase、accepted_sequence、revision；租约有 lease_id、purpose、scene_id、cell、holder、合法性依赖版本 | 接纳同时写目标和受控应急（magic 必须）；held→converted/released/atomically_replaced。全局场景格排他跨普通占用、退路、目标及应急。源物理占用独立于取消后是否有权成为确认位置。替换与场景变化同事务，重启验证未完成承诺后开放写入。 |
+| SCENE + ENTITY 归档 | plan_id、source_scene_ids、dependency_versions、snapshot_hash、candidate_digest、assigned_cells (actor/scene/cell/tier/cost)、freeze_records、affected_events、status | 计划只读。确认对准确版本的计划重新做完整分配与写入验证，冻结、迁移、关边、事件和回执原子提交。冻结记录含稳定 actor/body、容器引用、可恢复余量、原归属与恢复事件引用。 |
+| TIME + ACTION 定时及终结 | event_id、effective_tick、priority_class、accepted_sequence、action_id、clock_domain、phase、watermark；终结表含 outcome、chosen_position、candidate_digest、algorithm_version、random_evidence、change_id | 只按有效世界时间和已封口先后结算；接受时持久计划，状态变更不能提前越过已知旧事件。正常确认、ruptured、cancelled 仅其一。 |
+| SCENE/PERSISTENCE 历史和快照 | 事件带 object_type/object_id、event_kind、causal_id、before/after、effective_tick；快照含 snapshot_id、scope、timeline/source_generation、依赖域版本、稳定引用、内容哈希、游标、父快照 | 归档/删除/恢复为追加事件；当前索引是可重建视图。完整恢复同身份保留，更新世界世代，重新绑定活跃锁、队列和计划后才可写；分支另用 timeline_id。局部恢复保留现世代，按依赖选择写集，禁止克隆现有活体认知。 |
+| COGNITION 消费 | (world_id,timeline_id,event_id,recipient_id,consumer_kind,effect_domain)；recipient_id 是实际稳定接收者 | 复核当前接收者及授权，inbox 与副作用原子提交，失败重投不重复。人格文件使用可验证哈希与持久阶段，提交后 ACK。后台操作不生成角色亲历。 |
+
+联合检查点核对 registry、地图投影哈希/版本、全部 pending、在途/源/目标/应急及退出租约、已发/未发定时项与水位、排队序号、冻结及归档计划、身份事件、回执和未确认跨库投递。带版本清单和人格文件哈希在副本校验，缺引用或错世代不得切换。纯注册表导出可读取但不足以恢复这些其他领域状态。v2 未冻结且未正式发布，旧候选只在离线迁移夹具中显式转换，禁止把旧记录静默载入 v3 或从缺失保障的存档直接继续动作。

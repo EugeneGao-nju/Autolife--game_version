@@ -1,5 +1,7 @@
 # 场景系统候选审查记录
-v1.0.0-rc.2；2026-12-05；状态：待独立复审。
-rc.1 FAIL（3 Blocker、7 High、5 Medium、1 Low），独立报告及180项追踪已通过 PR #5 接收到候选分支，原审查文件不改写。原审查提交 8cc2e425eb4daab0f5e93f5fde2a86c7811b7c00。
-负责人 D01–D08（D04/D06 修改）及 R01–R16 候选修订见 ../design/SCENE_REVIEW_RESOLUTION.md。所有问题目前为 PROPOSED FIX / 待复审，不标 CLOSED；工程验收 NOT RUN。
-复审须实际读取 diff、180项原决议、8项补充、独立报告及新追踪，验证 Schema、参考反例、阶段门和语义，不把静态检查等同实现。禁止真实数据、API、合并 PR #4 或进入 P1。
+
+v1.0.0-rc.3 · 2026-12-05 · **READY FOR INDEPENDENT REVIEW**。本页记录候选修订及离线证据，独立结论待复审。负责人确认原 180 项及 D01–D13，共 193 项。rc.1 与 rc.2 历史结论、逐项矩阵和原探针保留。
+
+- rc.1 独立审查为 FAIL，记录随 PR #5 接收入场景分支。[原审查](SCENE_DESIGN_REVIEW_INDEPENDENT.md)
+- rc.2 独立复审为 FAIL。PR #6 已合入场景分支，接收提交 `6c5d70294a4decbc6d5c88ba4665a7eb9d765fad`。原报告及其结论保持。[rc.2 独立复审](SCENE_RC2_INDEPENDENT_REVIEW.md)
+- rc.3 为 P0 规范候选。正式工程用例仍 NOT RUN，冻结待负责人决定。[修订与证据](SCENE_RC3_REVISION_REPORT.md) · [193 项追踪](SCENE_RC3_TRACEABILITY.md) · [验收](SCENE_ACCEPTANCE.md)

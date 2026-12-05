@@ -4,22 +4,22 @@
   "type": "object",
   "properties": {
     "schema_version": {
-      "const": 2
+      "const": 3
     },
     "world_id": {
       "type": "string",
       "minLength": 1,
-      "pattern": "\\S"
+      "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
     },
     "timeline_id": {
       "type": "string",
       "minLength": 1,
-      "pattern": "\\S"
+      "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
     },
     "world_generation": {
       "type": "string",
       "minLength": 1,
-      "pattern": "\\S"
+      "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
     },
     "registry_revision": {
       "type": "integer",
@@ -80,7 +80,7 @@
         {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         {
           "type": "null"
@@ -93,6 +93,13 @@
         "$ref": "#/$defs/quota"
       },
       "uniqueItems": true
+    },
+    "pending_entries": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/pending_entry"
+      }
     }
   },
   "required": [
@@ -109,14 +116,15 @@
     "tombstones",
     "realms",
     "realm_root_region_id",
-    "quotas"
+    "quotas",
+    "pending_entries"
   ],
   "additionalProperties": false,
   "$defs": {
     "id": {
       "type": "string",
       "minLength": 1,
-      "pattern": "\\S"
+      "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
     },
     "rev": {
       "type": "integer",
@@ -153,7 +161,7 @@
         "name": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "kind": {
           "enum": [
@@ -175,17 +183,17 @@
         "location_id": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "region_id": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "name": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "kind": {
           "enum": [
@@ -208,22 +216,22 @@
         "scene_id": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "location_id": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "map_instance_id": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "name": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "shape": {
           "enum": [
@@ -237,7 +245,7 @@
           "items": {
             "type": "string",
             "minLength": 1,
-            "pattern": "\\S"
+            "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
           },
           "uniqueItems": true
         },
@@ -274,7 +282,7 @@
             {
               "type": "string",
               "minLength": 1,
-              "pattern": "\\S"
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
             },
             {
               "type": "null"
@@ -286,7 +294,7 @@
             {
               "type": "string",
               "minLength": 1,
-              "pattern": "\\S"
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
             },
             {
               "type": "null"
@@ -334,19 +342,19 @@
         "group_id": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "name": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "location_ids": {
           "type": "array",
           "items": {
             "type": "string",
             "minLength": 1,
-            "pattern": "\\S"
+            "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
           },
           "uniqueItems": true
         },
@@ -355,7 +363,7 @@
           "items": {
             "type": "string",
             "minLength": 1,
-            "pattern": "\\S"
+            "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
           },
           "uniqueItems": true
         }
@@ -374,12 +382,12 @@
         "portal_id": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "source_scene_id": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "source_anchor": {
           "$ref": "#/$defs/position"
@@ -387,12 +395,12 @@
         "target_scene_id": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "target_spawn_id": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "type": {
           "enum": [
@@ -434,7 +442,7 @@
             {
               "type": "string",
               "minLength": 1,
-              "pattern": "\\S"
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
             },
             {
               "type": "null"
@@ -446,7 +454,7 @@
             {
               "type": "string",
               "minLength": 1,
-              "pattern": "\\S"
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
             },
             {
               "type": "null"
@@ -458,7 +466,7 @@
             {
               "type": "string",
               "minLength": 1,
-              "pattern": "\\S"
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
             },
             {
               "type": "null"
@@ -470,7 +478,7 @@
             {
               "type": "string",
               "minLength": 1,
-              "pattern": "\\S"
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
             },
             {
               "type": "null"
@@ -492,11 +500,17 @@
             {
               "type": "string",
               "minLength": 1,
-              "pattern": "\\S"
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
             },
             {
               "type": "null"
             }
+          ]
+        },
+        "transit_mode": {
+          "enum": [
+            "ordinary",
+            "magic"
           ]
         }
       },
@@ -517,7 +531,8 @@
         "lifetime_rule_ref",
         "traversal_duration",
         "revision",
-        "quota_ref"
+        "quota_ref",
+        "transit_mode"
       ],
       "additionalProperties": false,
       "allOf": [
@@ -537,7 +552,7 @@
               "lifetime_rule_ref": {
                 "type": "string",
                 "minLength": 1,
-                "pattern": "\\S"
+                "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
               }
             }
           }
@@ -558,7 +573,7 @@
               "condition_ref": {
                 "type": "string",
                 "minLength": 1,
-                "pattern": "\\S"
+                "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
               }
             }
           }
@@ -595,7 +610,7 @@
               "quota_ref": {
                 "type": "string",
                 "minLength": 1,
-                "pattern": "\\S"
+                "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
               }
             }
           },
@@ -613,6 +628,44 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "transit_mode": {
+                "const": "magic"
+              }
+            },
+            "required": [
+              "transit_mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "type": {
+                "const": "teleport"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "expired"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "lifetime_rule_ref": {
+                "$ref": "#/$defs/id"
+              }
+            }
+          }
         }
       ]
     },
@@ -622,28 +675,19 @@
         "last_known_name": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "deleted_event_id": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
-        },
-        "successor_scene_ids": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "pattern": "\\S"
-          },
-          "uniqueItems": true
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "archive_ref": {
           "anyOf": [
             {
               "type": "string",
               "minLength": 1,
-              "pattern": "\\S"
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
             },
             {
               "type": "null"
@@ -653,7 +697,7 @@
         "object_id": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "object_type": {
           "enum": [
@@ -661,17 +705,101 @@
             "location",
             "scene"
           ]
+        },
+        "successors": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/history_identity"
+          }
         }
       },
       "required": [
         "object_id",
         "last_known_name",
         "deleted_event_id",
-        "successor_scene_ids",
         "archive_ref",
-        "object_type"
+        "object_type",
+        "successors"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "object_type": {
+                "const": "region"
+              }
+            },
+            "required": [
+              "object_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "successors": {
+                "items": {
+                  "properties": {
+                    "object_type": {
+                      "const": "region"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "object_type": {
+                "const": "location"
+              }
+            },
+            "required": [
+              "object_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "successors": {
+                "items": {
+                  "properties": {
+                    "object_type": {
+                      "const": "location"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "object_type": {
+                "const": "scene"
+              }
+            },
+            "required": [
+              "object_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "successors": {
+                "items": {
+                  "properties": {
+                    "object_type": {
+                      "const": "scene"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "realm": {
       "type": "object",
@@ -679,19 +807,19 @@
         "realm_id": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "location_id": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "scene_ids": {
           "type": "array",
           "items": {
             "type": "string",
             "minLength": 1,
-            "pattern": "\\S"
+            "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
           },
           "uniqueItems": true,
           "minItems": 1
@@ -699,12 +827,12 @@
         "exit_policy_ref": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "generation_event_id": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         }
       },
       "required": [
@@ -722,7 +850,7 @@
         "quota_id": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S"
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
         },
         "remaining": {
           "$ref": "#/$defs/rev"
@@ -738,6 +866,54 @@
         "quota_id",
         "remaining",
         "reserved",
+        "revision"
+      ],
+      "additionalProperties": false
+    },
+    "history_identity": {
+      "type": "object",
+      "properties": {
+        "object_type": {
+          "enum": [
+            "region",
+            "location",
+            "scene"
+          ]
+        },
+        "object_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "object_type",
+        "object_id"
+      ],
+      "additionalProperties": false
+    },
+    "pending_entry": {
+      "type": "object",
+      "properties": {
+        "pending_id": {
+          "$ref": "#/$defs/id"
+        },
+        "realm_id": {
+          "$ref": "#/$defs/id"
+        },
+        "entry_rule_ref": {
+          "$ref": "#/$defs/id"
+        },
+        "cause_event_id": {
+          "$ref": "#/$defs/id"
+        },
+        "revision": {
+          "$ref": "#/$defs/rev"
+        }
+      },
+      "required": [
+        "pending_id",
+        "realm_id",
+        "entry_rule_ref",
+        "cause_event_id",
         "revision"
       ],
       "additionalProperties": false

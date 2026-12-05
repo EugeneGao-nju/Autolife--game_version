@@ -1,4 +1,4 @@
-# 场景命令与查询契约 v1.0.0-rc.2
+# 场景命令与查询契约 v1.0.0-rc.3
 状态：候选逻辑接口，HTTP/鉴权/序列化由 ADR-006 细化。继承 MAP_COMMAND_CONTRACT，不替代它。
 ## 1 信封与处理
 command_id, actor_id（可信认证上下文核验）, world_generation, action, parameters；单场景 scene_id+expected_revision 或跨场景 expected_scene_revisions（不可混用）。创建提供 expected_registry_revision；所有注册表结构变更必须检查该版本。服务端重算所有受影响既有场景集合，拒绝漏填或过期。地图 expected_revision 原义保持；场景/地图/实体/policy 的额外依赖采用明确分域前置条件，具体编码待统一行动协议；未解决前不得开放相关跨域写入。幂等键为世代+调用身份+command_id，同内容回原结果（复核当前读权限），异内容拒绝；先验世代再查回执，新意图新 ID。命令接受与最终完成为不同状态，不得把 accepted 当 applied。超时、取消、重启、回执保留及规范化序列化由 ACTION/TIME/PERSISTENCE 确定。
@@ -26,5 +26,14 @@ command_id, actor_id（可信认证上下文核验）, world_generation, action,
 ## 5 跨模块接口
 MAP: validate_space/reserve_step/commit_arrival/cancel_step/apply_change/export_instance；SCENE: registry/graph/query/validate_transition/prepare_lifecycle；ENTITY: resolve_identity/position/occupancy（名称候选）；ACTION/TIME: 接受顺序、在途、调度、暂停、恢复；RULES: consume_trusted_context/权限与能力判断；PERCEPTION: query_authorized_space/缺失观察；PERSISTENCE: 事务、export/prepare/validate、联合检查点；COGNITION: 授权事件消费；CONSTRUCTION/SOCIETY: 蓝图、资源及社会权利。M07–M10 原门不降级，具体参见 SCENE_ACCEPTANCE。所有名称为逻辑接口，不承诺 Python 签名或 HTTP URL。
 
-## 6 rc.2 逻辑互通及安全约束
+## 6 rc.3 逻辑互通及安全约束
 单场景 expected_revision 与跨场景 expected_scene_revisions 均保留地图版本语义；额外 expected_dependencies 以 domain/id/revision 条目明确 scene/entity/policy/portal 等必要读写依赖；权威调用要求精确集合，角色调用以不透明 view_token 绑定 principal、权限及公开依赖，服务器重新计算隐藏依赖并在事务内验证，不要求角色枚举隐藏 ID。结构写入 expected_registry_revision 由可信内部协调器补足；不向角色泄露。普通查询版本使用授权投影规范化摘要或稳定视图计数，禁止全局游标/ETag；拒绝和回执也按授权视图重构。逻辑成功/拒绝/接受示例与状态机见补充规范；实际 HTTP 映射仍待 ADR-006。角色不能通过公开命令直接构造管理写入。D04/D06 属受控世界事件，不是玩家任意传送命令。
+
+## 7 rc.3 受保护写入与授权视图
+
+- `enter_realm` 及普通 `traverse_portal` 的目标为普通秘境时，由服务端核验并为本次访问保留退出能力；既有居民在 `detach_to_realm` 一并办理。 `request_realm_exit(visit_id, guarantee_id)` 仅对实际持有者受理，持久排队且幂等；服务端响应不暴露其他角色的队列、预留或隐藏路径。应急、秘境化及破裂落点仍走同一受保护准入。
+- 魔法 `traverse_portal` 首次接受同时提交目标/应急/额度/源约束。 `settle_transit(action_id, event_id)` 和 `replace_guarantee(old_id, replacement, revision)` 为可信协调器的内部命令；只按持久有效时刻、依赖及当前结算位执行。客户端不能提交任意应急格、随机种子或结算时钟。会破坏承诺的复用、更改、删除或撤权先原子迁移合法保障或拒绝。
+- `plan_archive` 读取准确的受影响集合与依赖，输出 plan_id、digest、匹配和合法性诊断（按授权过滤）。`archive_scene` 确认相同计划与实际依赖，只提交完整匹配；锁内任何失配全回滚。 `restore_scene` 走明确快照、作用域及版本；主动迁回单独授权和世界事件。
+- 内部地图既有 `scene_id + expected_revision` 或 `expected_scene_revisions`、`world_generation`、`error_code` 不变。`expected_dependencies` 以域加 ID 为键，重复项拒绝；结构写必须有内部 expected_registry_revision。重算必要读写集，公开身份无需枚举隐藏 ID。收到旧世代先拒绝，再进入幂等回执。原始 JSON 精确数值与 ID 判定按数据契约。只冲突于无关隐藏变化的操作不得泄露或被拒，必须作状态相关的冲突裁剪。
+- 表示版本及 ETag 只说明可见投影。写入 view_token 必须绑定 principal、actor、world/timeline/generation、授权版本、动作与资源作用域，以及服务端可复算的公开依赖和有效期。令牌虽不透明，也不能有可由隐藏状态变化观察的版本递增或列表差异。完整恢复更换世代，即使 ETag 一样也拒绝旧 token。角色命令示例 `{"command_id":"c3","world_generation":"g1","view_token":"opaque","action":"traverse_portal","parameters":{"portal_id":"visible-p1"}}`，actor 从认证上下文取；服务端构造内部信封。旧世代角色拒绝示例 `{"command_id":"c3","status":"rejected","error_code":"GENERATION_CONFLICT"}`。
+- G-S04A 要求每次资源取回、重定向、条件缓存命中、轮询及旧回执重放均重新鉴权。已发 URL 只定位资源，独立于当前授权，撤销或世代更替后旧 URL 不得返回受保护内容；授权失败先于 ETag/304 判定，不靠签发时判断。受保护响应禁止共享公开缓存，切换身份/世代/撤权后隔离客户端缓存、授权清单和预加载。后台与角色缓存/令牌/副作用隔离。相同公开状态的差分比较 URL、资源响应、正文、状态、版本、错误、路径、ETag、游标及回执，P3 再验 G-S04B 认知隔离。
