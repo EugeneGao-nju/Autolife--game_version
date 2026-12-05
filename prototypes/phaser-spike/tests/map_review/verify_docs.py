@@ -31,7 +31,7 @@ history = "docs/test/MAP_DESIGN_REVIEW.md"
 assert Path(history).read_bytes() == earlier(history)
 for name in (system, "docs/design/MAP_DATA_CONTRACT.md", "docs/design/MAP_COMMAND_CONTRACT.md",
              "docs/design/TILED_COMPATIBILITY.md", "docs/test/MAP_ACCEPTANCE.md"):
-    assert "v1.0.0-rc.3" in Path(name).read_text().splitlines()[0], name
+    assert Path(name).read_text().splitlines()[0].endswith("v1.0.0"), name
 matrix = Path("docs/design/TILED_COMPATIBILITY.md").read_text()
 rows = re.findall(r"^\| (F\d\d) \| ([ABCD]) \|", matrix, re.M)
 assert [i for i,_ in rows] == [f"F{i:02d}" for i in range(1,34)]
