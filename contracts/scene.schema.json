@@ -1,0 +1,933 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Scene registry export candidate",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 4
+    },
+    "world_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+    },
+    "timeline_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+    },
+    "world_generation": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+    },
+    "registry_revision": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "regions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/region"
+      },
+      "uniqueItems": true
+    },
+    "locations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/location"
+      },
+      "uniqueItems": true
+    },
+    "scenes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/scene"
+      },
+      "uniqueItems": true
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/group"
+      },
+      "uniqueItems": true
+    },
+    "portals": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/portal"
+      },
+      "uniqueItems": true
+    },
+    "tombstones": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/tombstone"
+      },
+      "uniqueItems": true
+    },
+    "realms": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/realm"
+      },
+      "uniqueItems": true
+    },
+    "realm_root_region_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "quotas": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/quota"
+      },
+      "uniqueItems": true
+    },
+    "pending_entries": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/pending_entry"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "world_id",
+    "timeline_id",
+    "world_generation",
+    "registry_revision",
+    "regions",
+    "locations",
+    "scenes",
+    "groups",
+    "portals",
+    "tombstones",
+    "realms",
+    "realm_root_region_id",
+    "quotas",
+    "pending_entries"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+    },
+    "rev": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "position": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        {
+          "const": 0
+        }
+      ],
+      "items": false,
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "region": {
+      "type": "object",
+      "properties": {
+        "region_id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "kind": {
+          "enum": [
+            "normal",
+            "realm"
+          ]
+        }
+      },
+      "required": [
+        "region_id",
+        "name",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "location": {
+      "type": "object",
+      "properties": {
+        "location_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "region_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "kind": {
+          "enum": [
+            "normal",
+            "realm"
+          ]
+        }
+      },
+      "required": [
+        "location_id",
+        "region_id",
+        "name",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "scene": {
+      "type": "object",
+      "properties": {
+        "scene_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "location_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "map_instance_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "shape": {
+          "enum": [
+            "indoor",
+            "outdoor",
+            "semi_open"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+          },
+          "uniqueItems": true
+        },
+        "origin": {
+          "enum": [
+            "initial",
+            "cognitive_mapping",
+            "autonomous_construction",
+            "human_construction",
+            "natural_generation"
+          ]
+        },
+        "existence": {
+          "enum": [
+            "existing",
+            "abandoned",
+            "archived"
+          ]
+        },
+        "runtime": {
+          "enum": [
+            "active",
+            "background",
+            "dormant"
+          ]
+        },
+        "scene_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "policy_ref": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "environment_ref": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "scene_id",
+        "location_id",
+        "map_instance_id",
+        "name",
+        "shape",
+        "tags",
+        "origin",
+        "existence",
+        "runtime",
+        "scene_revision",
+        "policy_ref",
+        "environment_ref"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "existence": {
+                "const": "archived"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "runtime": {
+                "const": "dormant"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "group": {
+      "type": "object",
+      "properties": {
+        "group_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "location_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+          },
+          "uniqueItems": true
+        },
+        "scene_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "group_id",
+        "name",
+        "location_ids",
+        "scene_ids"
+      ],
+      "additionalProperties": false
+    },
+    "portal": {
+      "type": "object",
+      "properties": {
+        "portal_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "source_scene_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "source_anchor": {
+          "$ref": "#/$defs/position"
+        },
+        "target_scene_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "target_spawn_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "type": {
+          "enum": [
+            "door",
+            "stairway",
+            "passage",
+            "teleport"
+          ]
+        },
+        "trigger": {
+          "enum": [
+            "step",
+            "interact",
+            "conditional",
+            "forced"
+          ]
+        },
+        "lifetime": {
+          "enum": [
+            "permanent",
+            "periodic",
+            "temporary",
+            "single_use"
+          ]
+        },
+        "status": {
+          "enum": [
+            "enabled",
+            "disabled",
+            "expired",
+            "consumed"
+          ]
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "paired_portal_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "edge_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "condition_ref": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lifetime_rule_ref": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "traversal_duration": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "quota_ref": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "transit_mode": {
+          "enum": [
+            "ordinary",
+            "magic"
+          ]
+        }
+      },
+      "required": [
+        "portal_id",
+        "source_scene_id",
+        "source_anchor",
+        "target_scene_id",
+        "target_spawn_id",
+        "type",
+        "trigger",
+        "lifetime",
+        "status",
+        "hidden",
+        "paired_portal_id",
+        "edge_id",
+        "condition_ref",
+        "lifetime_rule_ref",
+        "traversal_duration",
+        "revision",
+        "quota_ref",
+        "transit_mode"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "lifetime": {
+                "enum": [
+                  "periodic",
+                  "temporary"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "lifetime_rule_ref": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "trigger": {
+                "enum": [
+                  "conditional",
+                  "forced"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "condition_ref": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "lifetime": {
+                "const": "permanent"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "enabled",
+                  "disabled"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "lifetime": {
+                "const": "single_use"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "quota_ref": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "quota_ref": {
+                "type": "null"
+              },
+              "status": {
+                "enum": [
+                  "enabled",
+                  "disabled",
+                  "expired"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "transit_mode": {
+                "const": "magic"
+              }
+            },
+            "required": [
+              "transit_mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "type": {
+                "const": "teleport"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "door",
+                  "stairway",
+                  "passage"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "expired"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "lifetime_rule_ref": {
+                "$ref": "#/$defs/id"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "tombstone": {
+      "type": "object",
+      "properties": {
+        "last_known_name": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "deleted_event_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "archive_ref": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "object_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "object_type": {
+          "enum": [
+            "region",
+            "location",
+            "scene"
+          ]
+        },
+        "successors": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/history_identity"
+          }
+        }
+      },
+      "required": [
+        "object_id",
+        "last_known_name",
+        "deleted_event_id",
+        "archive_ref",
+        "object_type",
+        "successors"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "object_type": {
+                "const": "region"
+              }
+            },
+            "required": [
+              "object_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "successors": {
+                "items": {
+                  "properties": {
+                    "object_type": {
+                      "const": "region"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "object_type": {
+                "const": "location"
+              }
+            },
+            "required": [
+              "object_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "successors": {
+                "items": {
+                  "properties": {
+                    "object_type": {
+                      "const": "location"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "object_type": {
+                "const": "scene"
+              }
+            },
+            "required": [
+              "object_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "successors": {
+                "items": {
+                  "properties": {
+                    "object_type": {
+                      "const": "scene"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "realm": {
+      "type": "object",
+      "properties": {
+        "realm_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "location_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "scene_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "exit_policy_ref": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "generation_event_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        }
+      },
+      "required": [
+        "realm_id",
+        "location_id",
+        "scene_ids",
+        "exit_policy_ref",
+        "generation_event_id"
+      ],
+      "additionalProperties": false
+    },
+    "quota": {
+      "type": "object",
+      "properties": {
+        "quota_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"
+        },
+        "remaining": {
+          "$ref": "#/$defs/rev"
+        },
+        "reserved": {
+          "$ref": "#/$defs/rev"
+        },
+        "revision": {
+          "$ref": "#/$defs/rev"
+        }
+      },
+      "required": [
+        "quota_id",
+        "remaining",
+        "reserved",
+        "revision"
+      ],
+      "additionalProperties": false
+    },
+    "history_identity": {
+      "type": "object",
+      "properties": {
+        "object_type": {
+          "enum": [
+            "region",
+            "location",
+            "scene"
+          ]
+        },
+        "object_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "object_type",
+        "object_id"
+      ],
+      "additionalProperties": false
+    },
+    "pending_entry": {
+      "type": "object",
+      "properties": {
+        "pending_id": {
+          "$ref": "#/$defs/id"
+        },
+        "realm_id": {
+          "$ref": "#/$defs/id"
+        },
+        "entry_rule_ref": {
+          "$ref": "#/$defs/id"
+        },
+        "cause_event_id": {
+          "$ref": "#/$defs/id"
+        },
+        "revision": {
+          "$ref": "#/$defs/rev"
+        }
+      },
+      "required": [
+        "pending_id",
+        "realm_id",
+        "entry_rule_ref",
+        "cause_event_id",
+        "revision"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
