@@ -4,7 +4,7 @@
   "type": "object",
   "properties": {
     "schema_version": {
-      "const": 3
+      "const": 4
     },
     "world_id": {
       "type": "string",
@@ -644,6 +644,17 @@
             "properties": {
               "type": {
                 "const": "teleport"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "door",
+                  "stairway",
+                  "passage"
+                ]
               }
             }
           }
