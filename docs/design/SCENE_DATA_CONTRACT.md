@@ -1,5 +1,5 @@
-# 场景数据契约 v1.0.0-rc.4
-状态：候选，非数据库 DDL。参见 SCENE_SYSTEM、SCENE_DECISIONS、MAP_DATA_CONTRACT 及 ../../contracts/scene.schema.json。
+# 场景数据契约 v1.0.0
+状态：正式设计数据契约。数据库 DDL 由实施阶段定义。参见 SCENE_SYSTEM、SCENE_DECISIONS、MAP_DATA_CONTRACT 及 ../../contracts/scene.schema.json。
 ## 1 数据边界
 Schema 定义权威场景注册表导出包（不是客户端授权视图、地图模板、完整世界存档或命令）。世界与时间线标识、generation、registry_revision、schema_version 分离。ID 不依赖名称，世界内稳定；历史按世界+时间线+ID 解释，分支继承历史，不跨分支自动合并。地图实例以稳定 map_instance_id 引用，模板版本及实际地图内容由地图契约管理，不复制地面数组。地图模板出生点和触发区为物理锚点，portal 模板实例化输入在注册时解析为场景权威边。地图运行导出保留既有 portal 形状的只读投影，注册表为恢复权威；导入及投影核对见补充规范。
 ## 2 记录及基数
@@ -23,7 +23,7 @@ Observation/Knowledge：observer_id,world_id,timeline_id,scene_id 或 clue_id,ex
 Event：event_id,world_id,timeline_id,scene_id,actor_id,source,event_type,world_tick,recorded_at,revision_before/after,cause_event_id,change_ref,retention_class；跨场景事件可关联多个受影响 ID。表现不进入权威历史，审计受保护。
 Snapshot：snapshot_id,world_id,timeline_id,scene_ids,scope,dependency_versions,event_cursor,hashes,created_at；记录地图与实体范围、关联权限、通道、环境、历史及冲突；联合存档按 W-038/042，不复制活跃 WAL。局部恢复不自动改变认知，复制采用新身份。字段最终由对应系统细化。
 ## 5 版本与迁移
-schema_version 是结构格式；map template/definition version 不可变；scene_revision 和 portal revision 是权威变更计数；registry_revision 用于结构变化；world_generation 恢复时更新，时间线分支另 ID。不得用全局 tick 伪造局部修改。所有受影响版本事务内更新。未知字段核心结构拒绝；演进需版本化及联合备份副本验证，失败保留原状态。Schema v4 为 rc.4 候选，因 v3 曾接受 ordinary + teleport，本次收紧属于不兼容约束变更，需以结构版本辨识（v1–v3 均未正式发布），不宣称与地图 schema_version=2 是同一版本。当前未实现验证器或数据库。
+schema_version 是结构格式；map template/definition version 不可变；scene_revision 和 portal revision 是权威变更计数；registry_revision 用于结构变化；world_generation 恢复时更新，时间线分支另 ID。不得用全局 tick 伪造局部修改。所有受影响版本事务内更新。未知字段核心结构拒绝；演进需版本化及联合备份副本验证，失败保留原状态。Schema v4 为场景系统 v1.0.0 正式设计格式，因 v3 曾接受 ordinary + teleport，本次收紧属于不兼容约束变更，需以结构版本辨识（v1–v3 均未正式发布），不宣称与地图 schema_version=2 是同一版本。当前未实现验证器或数据库。
 
 ## 6 注册表字段约束
 管理根可空（尚未建根），非空须为唯一受保护 realm Region；realm Location 归属于它并与 realm 一一对应，成员恰为地点的场景。pending_entries 解析 realm、规则及因果事件，因果键及 pending_id 唯一，生成完成原子移除待生成记录并持久保存回执。Tombstone 统一类型身份键，当前索引与同身份当前存在记录互斥；恢复同一身份从当前删除索引移除，历史删除事件、快照及引用永久可追溯。successors 仅用于同类型继承，须存在且禁止自指/循环，不参与权限推导。
