@@ -178,3 +178,42 @@ PASS revision reference assertions (finite synthetic semantics)
 2. 重跑 P01–P08 以及 WR-R01–14，逐项按 §2 的反例、正例和预期判断。重点针对联合空解、前后作用域和下游引用、批准调包与基准变化、权威提交点竞态、D13 与真实处理时刻区别、可共同兑现承诺、双向混合态与未知提交、社会违规路径、五类能力不同代价、世代、回执授权及停机。
 3. 重跑 §5 地图、场景和原型离线回归；历史 rc.3 在原树执行。见证成功保持原含义。RC3-01–05、08–11、RC2-06 及 X1/X2 按冻结规范检查。
 4. 将真实运行条件和开放门逐项报告。计时泄漏、跨库协议、调度及耗尽、受保护查询和失败恢复仍需工程验证。独立复验后由负责人统一决定是否批准冻结。
+
+## 7. RR-01 限定修订与复验
+
+独立复审固定在 `f2200e8f50f16d34e918bfa7fe255d6ea596632c`，候选基线为 `6d6f3f0f01945df8bce48280de8ea999b879ca2b`。原结论 **CONDITIONAL PASS**，唯一冻结条件 RR-01 涉及 B05/M06。RR-01 当前为 **REVISED_PENDING_REVIEW**。[固定复审报告](https://github.com/EugeneGao-nju/Autolife--game_version/blob/f2200e8f50f16d34e918bfa7fe255d6ea596632c/docs/test/WORLD_RULES_V020_INDEPENDENT_REREVIEW.md)
+
+- [WORLD_RULES §§10.1/10.4](../design/WORLD_RULES.md#104-在途结算与持久保障) 区分已发布的未来窗口与附条件排期。准入或相关变更按候选未激活的结果证明退出与应急保障在所需时段可共同兑现。原反例在 tick 20 失去 F，单靠尚未激活的规则时前置拒绝。E 独立合法或 F 的下一窗口已合法发布时可通过，显式联动授权的窗口仍要校验其条件。
+- [命令契约 §3](../design/WORLD_RULES_COMMAND_CONTRACT.md#3-提交幂等及返回次序) 定义更早的同刻授权到期、该序位激活拒绝及其后的通行终结。拒绝记录、去重、回执、历史、适用 Outbox 和水位同提交。事务失败或结果未知不可跨过该序位。重开确认未提交后在原序位重试，确认已提交后按当前授权重放原回执。
+- WR-R05/R13 联合复验新增下列探针；既有 74 个断言组保留。WR-J2/J3 仍须由 TIME、认证、ACTION、SCENE、PERSISTENCE 联验真实调度、授权期限、提交与恢复。冻结 D13/X1 及地图、场景工程阶段门保持原义。
+
+### 命令和实际结果
+
+命令默认从仓库根执行。Linux Cloud，Python 3.12.14、SQLite 3.53.1、TypeScript 5.8.3。
+
+| 命令或回归路径 | 退出及实测结果 |
+| --- | --- |
+| `PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 prototypes/phaser-spike/tests/world_rules_review/rr01_probe.py` | 0；11 条实际标准输出如下。初跑发现探针成功分支未返回回执，修正后重跑通过。 |
+| `PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 python3 prototypes/phaser-spike/tests/world_rules_review/revision_probe.py` | 0；原 74 组通过，最后一行为 `PASS revision reference assertions (finite synthetic semantics)`。 |
+| 历史树 `622a3e2` 上 `python3 prototypes/phaser-spike/tests/world_rules_review/independent_probe.py`，历史树 `f2200e8` 上同目录 `rereview_probe.py` | 均 0；P01–P08 与 I01–I05 原见证重现。I04 输出窗口分歧及 `['grant-expiry', 'enable', 'arrival']`。 |
+| `python3 prototypes/phaser-spike/tests/scene_review/rc2_probe.py`，同目录 `rc3_independent_probe.py`、`rc4_probe.py`、`rc4_independent_probe.py`；从 `c8ee03e00cb1` 历史树运行同目录 `rc3_probe.py` | 均 0；rc.2 汇总通过，rc.3 独立见证 25 项、历史 rc.3 参考 61 组，rc.4 为 43 加 8。 |
+| `python3 prototypes/phaser-spike/tests/map_review/legacy_probe.py`，同目录 `verify_docs.py` | 均 0；`Total: 27 assertion groups passed`，文档决策和验收门校验通过。 |
+| `npm exec --yes --cache prototypes/phaser-spike/.work/npm --package=typescript@5.8.3 -- tsc prototypes/phaser-spike/tests/map_review/coordinates.ts --strict --target es2022 --module commonjs --outDir prototypes/phaser-spike/.work/rr01-map`；`node prototypes/phaser-spike/.work/rr01-map/coordinates.js prototypes/phaser-spike/tests/map_review/vectors.json > prototypes/phaser-spike/.work/rr01-map/typescript-output.json`；`python3 prototypes/phaser-spike/tests/map_review/rc3_probe.py prototypes/phaser-spike/.work/rr01-map/typescript-output.json` | 均 0；`Total: 34 rc.3 assertion groups passed`。 |
+| 从原型根执行 `.venv/bin/python -m pytest -q tests --basetemp=.work/rr01-pytest` | 0，`25 passed in 2.26s`。 |
+| `git diff --check`、`git diff --cached --check`、相对冻结基线的总体／地图／场景／Schema 差异检查 | 均 0，无输出。 |
+
+双实例协调、生产时钟及认证、真实恢复、真实数据和浏览器联调本轮未运行。RR-01 探针仅使用预设队列、有限权限窗口和可重开的临时合成 SQLite 库。其放弃应答模拟 ACK 丢失，故障注入模拟提交前回滚。
+
+```text
+PASS RR-01 exit sole pending route: former assumption, corrected admission, actual expiry: (True, False, False)
+PASS RR-01 exit independent fallback, published window, published linked window after expiry: (True, True, False)
+PASS RR-01 emergency sole pending route: former assumption, corrected admission, actual expiry: (True, False, False)
+PASS RR-01 emergency independent fallback, published window, published linked window after expiry: (True, True, False)
+PASS RR-01 relevant change cannot allocate the same fallback to both commitments: False
+PASS RR-01 effective tick / priority / acceptance order: ('authorization-expiry', 'activation', 'arrival', 'external')
+PASS RR-01 earlier expiry commits before activation: ('blocked', 'expired')
+PASS RR-01 unknown before commit: reopen sees no rejection, no advance, no bypass: (True, (1, 0, 0, 'E'), 'blocked', 'blocked')
+PASS RR-01 lost ACK: reopen finds atomic rejection, receipt, outbox and exact watermark: ((2, 0, 0, 'E'), ('activation', 'activation-cmd', 'rejected-authorization-expired'), ('activation', 'rejected-authorization-expired'))
+PASS RR-01 rejection replay and later lawful settlement: ('rejected-authorization-expired', True, 'arrived-E', 'applied')
+PASS RR-01 replay after later events does not duplicate or rewind: ('rejected-authorization-expired', True, (4, 0, 0, 'E'), 4, 4)
+```
