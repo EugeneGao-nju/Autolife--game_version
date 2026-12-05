@@ -1,0 +1,564 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Scene registry export candidate",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "world_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timeline_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "world_generation": {
+      "type": "string",
+      "minLength": 1
+    },
+    "registry_revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "regions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/region"
+      },
+      "uniqueItems": true
+    },
+    "locations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/location"
+      },
+      "uniqueItems": true
+    },
+    "scenes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/scene"
+      },
+      "uniqueItems": true
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/group"
+      },
+      "uniqueItems": true
+    },
+    "portals": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/portal"
+      },
+      "uniqueItems": true
+    },
+    "tombstones": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/tombstone"
+      },
+      "uniqueItems": true
+    },
+    "realms": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/realm"
+      },
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "schema_version",
+    "world_id",
+    "timeline_id",
+    "world_generation",
+    "registry_revision",
+    "regions",
+    "locations",
+    "scenes",
+    "groups",
+    "portals",
+    "tombstones",
+    "realms"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "rev": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "position": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        {
+          "const": 0
+        }
+      ],
+      "items": false,
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "region": {
+      "type": "object",
+      "properties": {
+        "region_id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "normal",
+            "realm"
+          ]
+        }
+      },
+      "required": [
+        "region_id",
+        "name",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "location": {
+      "type": "object",
+      "properties": {
+        "location_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "region_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "normal",
+            "realm"
+          ]
+        }
+      },
+      "required": [
+        "location_id",
+        "region_id",
+        "name",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "scene": {
+      "type": "object",
+      "properties": {
+        "scene_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "location_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "map_instance_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "shape": {
+          "enum": [
+            "indoor",
+            "outdoor",
+            "semi_open"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "origin": {
+          "enum": [
+            "initial",
+            "cognitive_mapping",
+            "autonomous_construction",
+            "human_construction",
+            "natural_generation"
+          ]
+        },
+        "existence": {
+          "enum": [
+            "existing",
+            "abandoned",
+            "archived"
+          ]
+        },
+        "runtime": {
+          "enum": [
+            "active",
+            "background",
+            "dormant"
+          ]
+        },
+        "scene_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "policy_ref": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "environment_ref": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "scene_id",
+        "location_id",
+        "map_instance_id",
+        "name",
+        "shape",
+        "tags",
+        "origin",
+        "existence",
+        "runtime",
+        "scene_revision",
+        "policy_ref",
+        "environment_ref"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "existence": {
+                "const": "archived"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "runtime": {
+                "const": "dormant"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "group": {
+      "type": "object",
+      "properties": {
+        "group_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "location_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "scene_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "group_id",
+        "name",
+        "location_ids",
+        "scene_ids"
+      ],
+      "additionalProperties": false
+    },
+    "portal": {
+      "type": "object",
+      "properties": {
+        "portal_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_scene_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_anchor": {
+          "$ref": "#/$defs/position"
+        },
+        "target_scene_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target_spawn_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "enum": [
+            "door",
+            "stairway",
+            "passage",
+            "teleport"
+          ]
+        },
+        "trigger": {
+          "enum": [
+            "step",
+            "interact",
+            "conditional",
+            "forced"
+          ]
+        },
+        "lifetime": {
+          "enum": [
+            "permanent",
+            "periodic",
+            "temporary",
+            "single_use"
+          ]
+        },
+        "status": {
+          "enum": [
+            "enabled",
+            "disabled",
+            "expired",
+            "consumed"
+          ]
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "paired_portal_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "edge_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "condition_ref": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lifetime_rule_ref": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "traversal_duration": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "portal_id",
+        "source_scene_id",
+        "source_anchor",
+        "target_scene_id",
+        "target_spawn_id",
+        "type",
+        "trigger",
+        "lifetime",
+        "status",
+        "hidden",
+        "paired_portal_id",
+        "edge_id",
+        "condition_ref",
+        "lifetime_rule_ref",
+        "traversal_duration",
+        "revision"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "lifetime": {
+                "enum": [
+                  "periodic",
+                  "temporary"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "lifetime_rule_ref": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "tombstone": {
+      "type": "object",
+      "properties": {
+        "scene_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "last_known_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "deleted_event_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "successor_scene_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "archive_ref": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "scene_id",
+        "last_known_name",
+        "deleted_event_id",
+        "successor_scene_ids",
+        "archive_ref"
+      ],
+      "additionalProperties": false
+    },
+    "realm": {
+      "type": "object",
+      "properties": {
+        "realm_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "location_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scene_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "exit_policy_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "generation_event_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "realm_id",
+        "location_id",
+        "scene_ids",
+        "exit_policy_ref",
+        "generation_event_id"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
+
