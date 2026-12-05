@@ -4,7 +4,7 @@
   "type": "object",
   "properties": {
     "schema_version": {
-      "const": 1
+      "const": 2
     },
     "definition_id": {
       "type": "string",
@@ -41,7 +41,9 @@
           "items": {
             "type": "array",
             "items": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
             },
             "minItems": 2,
             "maxItems": 2
@@ -53,7 +55,9 @@
           "items": {
             "type": "array",
             "items": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
             },
             "minItems": 2,
             "maxItems": 2
@@ -94,7 +98,9 @@
           "offset": {
             "type": "array",
             "items": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
             },
             "minItems": 2,
             "maxItems": 2
@@ -158,14 +164,58 @@
             "fade",
             "cutaway"
           ]
+        },
+        "parts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "variants": {
+                "type": "object",
+                "minProperties": 1,
+                "propertyNames": {
+                  "enum": [
+                    "0",
+                    "90",
+                    "180",
+                    "270"
+                  ]
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/render_variant"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "variants"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
-        "sprites",
         "depth_mode",
         "occlusion_mode"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "sprites"
+          ]
+        },
+        {
+          "required": [
+            "parts"
+          ]
+        }
+      ]
     },
     "components": {
       "type": "object"
@@ -261,6 +311,17 @@
                 "required": [
                   "0"
                 ]
+              },
+              "parts": {
+                "contains": {
+                  "properties": {
+                    "variants": {
+                      "required": [
+                        "0"
+                      ]
+                    }
+                  }
+                }
               }
             }
           }
@@ -289,6 +350,17 @@
                 "required": [
                   "90"
                 ]
+              },
+              "parts": {
+                "contains": {
+                  "properties": {
+                    "variants": {
+                      "required": [
+                        "90"
+                      ]
+                    }
+                  }
+                }
               }
             }
           }
@@ -317,6 +389,17 @@
                 "required": [
                   "180"
                 ]
+              },
+              "parts": {
+                "contains": {
+                  "properties": {
+                    "variants": {
+                      "required": [
+                        "180"
+                      ]
+                    }
+                  }
+                }
               }
             }
           }
@@ -345,11 +428,80 @@
                 "required": [
                   "270"
                 ]
+              },
+              "parts": {
+                "contains": {
+                  "properties": {
+                    "variants": {
+                      "required": [
+                        "270"
+                      ]
+                    }
+                  }
+                }
               }
             }
           }
         }
       }
     }
-  ]
+  ],
+  "$defs": {
+    "render_variant": {
+      "type": "object",
+      "properties": {
+        "asset_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "offset_px": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "number"
+          }
+        },
+        "sort_anchor": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          }
+        },
+        "occlusion_cells": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            }
+          },
+          "uniqueItems": true
+        },
+        "after": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "asset_id",
+        "offset_px",
+        "sort_anchor",
+        "occlusion_cells"
+      ],
+      "additionalProperties": false
+    }
+  }
 }
