@@ -22,3 +22,5 @@ Autolife 需要浏览器可测试的等距箱庭、跨场景交互和独立常�
 ## 比较证据
 
 见 [P0-02 技术验证报告](../test/P0-02-PHASER-SPIKE-REPORT.md)。Godot 本次仅做文档对照，未构建或运行。
+
+P0 候选补测覆盖可核对的 2 vCPU / 8 GiB Chromium 桌面及模拟触摸约束，包含两场景绘制、暖切场和构建体积。4 GiB 硬上限与 Android 实机未验证。见 [Web 最低参考环境](../test/P0_WEB_REFERENCE_BENCHMARK.md)。

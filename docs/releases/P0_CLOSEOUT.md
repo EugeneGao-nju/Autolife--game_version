@@ -13,11 +13,11 @@
 | 工作包 | 本候选证据 | 结论与责任 |
 |---|---|---|
 | P0-01 原认知与游戏仓库只读审计 | 已核证游戏仓库版本、主线历史、原型入口与锁、现有测试和部署边界。GitHub 可见的相关仓库只有本游戏仓库。TDD 概述、既有审计结论与认知桥合成模型支持设计。 | **BLOCKED**。尚无可定位、获授权的原认知代码及其 SHA，未核实原入口、依赖、许可、测试能力和当前 schema。负责人提供源码只读入口后，由独立复核者查代码与合成测试，记录版本、许可与差异。 |
-| P0-02 客户端原型 | 初版 `64f5ef3cbdef66ec987731e1bb52249fcdce88c9`；修复 `107b81e821e44d40837149266fd3e06a1302cd2b`；合入 `333659bf609d7e7ee39e8a90e59094b229f41c3b`。本候选重跑锁定安装、两种地图加载、遮挡、移动、双向通行、本地 API、触摸、持久恢复、构建和浏览器负例。负责人已在 Codex 桌面试玩。 | **实测通过，必要 ADR 待批准**。Phaser 供 Web 候选；Godot 文档对照，未构建。Chromium 模拟触摸，Android 实机未测。 |
+| P0-02 客户端原型 | 初版 `64f5ef3cbdef66ec987731e1bb52249fcdce88c9`；修复 `107b81e821e44d40837149266fd3e06a1302cd2b`；合入 `333659bf609d7e7ee39e8a90e59094b229f41c3b`。本候选重跑锁定安装、两种地图加载、遮挡、移动、双向通行、本地 API、触摸、持久恢复、构建和浏览器负例。负责人已在 Codex 桌面试玩。 | **两场景 Web 合成实测通过，必要 ADR 待批准**。最低参考配置的可重复证据见 [Web 补测](../test/P0_WEB_REFERENCE_BENCHMARK.md)。Phaser 供 Web 候选；Godot 文档对照，未构建。 |
 | P0-03 运行宿主边界 | P0-02 原型报告及本候选浏览器验证，关闭浏览器仍 tick；API 退出/重新启动、低 revision 恢复、世代隔离。按世界 §8，Cloud 提供开发与验证，正式宿主后续批准。 | **P0 边界已验证**。Runtime 在 P2 核验写入、停止及恢复，P6 验已批准正式宿主的重启、24h 和排他。 |
 | P0-04 接口、来源与时间 | 冻结命令及 Schema，九稿、#18 和 A1/B1/C1 独立 PASS。重跑 TIME、联合和场景探针，TIME-ORDER/2 与六维交付证据分离，X1 结果可重放。 | **设计证据齐备，必要 ADR 待批准**。应用、TIME、ACTION 和桥按 P2/P3 执行 G-S03、G-S04A/B 和原周期验收。 |
 | P0-05 存档、恢复及容量设计 | [持久化候选](../design/PERSISTENCE_SYSTEM.md)、[Manifest Schema](../../contracts/snapshot_manifest.schema.json)及 16 例参考回归，包含一致性、故障、分支。ADR-005 记录权威选择、保留、计量与回退。 | **P0 设计及合成验证齐备，ADR 待批准**。负责人选择权威旧数据与授权私备份，P4 验联合检查点，P6 实测远端备份和恢复。 |
-| P0-06 平台、资产、CI 与性能 | 现有原型 workflow 不变。自制占位瓦片及手工地图，Tiled/JSON 布局一致性、锁依赖构建、Chromium 初始基线与性能探针。 | **Web 候选通过合成基线，ADR 待批准**。最低设备实测、真实手机和发布许可属于 P6；若选择 Android 为 P0 目标，则该目标的实机证据当前缺失。 |
+| P0-06 平台、资产、CI 与性能 | 现有原型 workflow 不变。自制占位瓦片及手工地图，Tiled/JSON 布局一致性、锁依赖构建、[最低参考 Web 补测](../test/P0_WEB_REFERENCE_BENCHMARK.md)。 | **2 vCPU / 8 GiB 替代配置合成测试通过，ADR-008 待批准**。4 GiB 硬上限未验证；若须将其纳入 P0 参考配置，仍需该约束下复测。Android 实机、发布设备矩阵和发布许可留正式阶段。 |
 | P0-07 负责人评审与阶段退出 | 已批准世界、地图、场景，九系统与 A1/B1/C1 设计准备评审通过。[九系统审查](../test/P0_CROSS_SYSTEM_REVIEW.md)与 [ADR 决策索引](../adr/P0_CLOSEOUT_DECISIONS.md)列明依据。 | **BLOCKED**。清除 P0-01，独立复核本 PR 和候选 CI；负责人明确批准 TDD、必要 ADR 与首期范围后决定合并。 |
 
 TDD §11 的原型、接口、离线复现和可逆工具链/零真实调用预算已有实证。退出仍受必要 ADR 批准和 P0-01/P0-07 约束。TDD §12 的 AT-01–08 是全程追踪，当前仅承认有证据的合成用例；正式质量门依各阶段执行。
@@ -53,7 +53,8 @@ TDD §11 的原型、接口、离线复现和可逆工具链/零真实调用预�
 | 整合默认收集，原型根 | `.venv/bin/python -B -m pytest -q -p no:cacheprovider tests --basetemp=.work/pytest` | 0，251 例、203 子例。包括原 25 项后端测试及 ACTION、PERCEPTION、ENTITY、CONSTRUCTION、PERSISTENCE、COGNITION 合成断言。 |
 | Web 构建，原型根 | `npm --prefix client run build` | 0，类型检查 + Vite 产物；JS 包有历史大 chunk 警告。 |
 | 浏览器正/负例，原型根 | `SPIKE_CHROMIUM=/usr/bin/chromium npm --prefix client test`，`SPIKE_CHROMIUM=/usr/bin/chromium node tests/browser-negative.mjs` | 0 / 0，遮挡、地图、触摸、认知合成事件、重启/重连/低 revision 恢复；4 项负例确认内层故障均退出 1。 |
-| 初始性能，原型根 | `SPIKE_CHROMIUM=/usr/bin/chromium node tests/closeout-benchmark.mjs` | 0，1000×800，3 秒浏览器帧回调 57.0 FPS，20 次热切场点击至位置 UI 更新 p95 93.5ms。Cloud 单次样本，以 TDD 的 30 FPS/1s 为对照。帧回调是浏览器节奏代理，未测低端设备 GPU 渲染和长时间稳定性。 |
+| 历史初始性能，原型根（原 #19 起点） | `SPIKE_CHROMIUM=/usr/bin/chromium node tests/closeout-benchmark.mjs` | 0，1000×800，3 秒浏览器帧回调 57.0 FPS，20 次热切场点击至位置 UI 更新 p95 93.5ms。Cloud 单次样本，以 TDD 的 30 FPS/1s 为对照。帧回调是浏览器节奏代理，未测低端设备 GPU 渲染和长时间稳定性。 |
+| 最低参考 Web 补测，原型根 | `taskset -c 0,1 env SPIKE_CHROMIUM=/usr/bin/chromium node tests/closeout-benchmark.mjs` | 0，桌面及模拟触摸各 3 轮，每轮两场景各 10 秒、20 次暖切场。硬上限、实际结果及与旧样本差异见 [补测报告](../test/P0_WEB_REFERENCE_BENCHMARK.md)。 |
 | 联合及时间 | `python3 -B prototypes/phaser-spike/tests/cross_system_review/probe.py`，`python3 -B prototypes/phaser-spike/tests/time_review/probe.py` | 0 / 0，8 + 12 项。 |
 | 场景 | `python3 -B prototypes/phaser-spike/tests/scene_review/rc4_probe.py`，`python3 -B prototypes/phaser-spike/tests/scene_review/rc4_independent_probe.py` | 0 / 0，43 + 8 组。 |
 | 地图历史及冻结索引 | `python3 -B prototypes/phaser-spike/tests/map_review/legacy_probe.py`，`python3 -B prototypes/phaser-spike/tests/map_review/verify_docs.py` | 0 / 0，27 组及冻结编号/归档路径。 |
