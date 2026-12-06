@@ -71,4 +71,4 @@ npm --prefix client --cache "$PWD/.work/npm" audit
 
 ## 结项候选补证
 
-第 19 号草案的 [首期 Web 最低参考环境](P0_WEB_REFERENCE_BENCHMARK.md)记录后续桌面及模拟触摸补测、实际资源约束、逐轮数据和复现命令。本报告上方保留原轮未验证事项。ADR-002 仍待负责人批准。
+第 19 号草案的 [首期 Web 最低参考环境](P0_WEB_REFERENCE_BENCHMARK.md)记录后续桌面及模拟触摸补测、实际资源约束、逐轮数据和复现命令。本报告上方保留原轮未验证事项。当前 Phaser Web 选型批准状态见[结项批准记录](../releases/P0_CLOSEOUT.md)。

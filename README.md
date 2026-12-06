@@ -3,4 +3,4 @@ Autolife is an expandable 2D sandbox where an AI agent named Zero lives, explore
 
 ## 阶段记录
 
-[Autolife P0 结项候选](docs/releases/P0_CLOSEOUT.md)记录工作包、ADR、阻塞和验收证据。
+[Autolife P0 结项批准记录](docs/releases/P0_CLOSEOUT.md)记录负责人决策、工作包、ADR、证据与生效条件。P1 须另行授权启动。
