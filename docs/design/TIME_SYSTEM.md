@@ -130,19 +130,19 @@ INITIALIZING、RUNNING、QUIESCING、PAUSED、STOPPED、RECOVERING、FAULTED。
 
 世界定时事件排序键：
 
-(effective_tick, priority_class, accepted_sequence, event_id)
+(effective_tick, priority_class, hard_boundary_order, accepted_sequence, event_id)
 
 候选优先级：
 
-10：已排期有效期及硬法则边界。
+10：子序 0 为已排期有效期、撤权及硬法则边界；子序 1 为条件性激活（含拒绝）。
 
 20：通行及其他合法到期行动终结。
 
 30：普通外部写入。
 
-数字编号为候选，冻结的相对优先级必须保留。
+采用 [TIME-ORDER/2](TIME_DATA_CONTRACT.md#time-order2--唯一的世界序位及版本切换)，分类、版本和旧键切换服从该条款。
 
-同类事件按持久接受序号及稳定事件 ID 排序。保留地图系统规定的 actor_id、action_id 稳定次键，不以随机 UUID 顺序替代。
+同类同子序事件按持久接受序号及稳定事件 ID 排序。保留地图系统规定的 actor_id、action_id 稳定次键，不以随机 UUID 顺序替代。
 
 魔法传送：
 
@@ -366,6 +366,6 @@ ACTION 负责接受序号、等待队列、动作状态机及冲突处理；TIME
 
 1. 单写者以围栏验证代际和当前事务前态。采样目标仅供调度。候选欠账以 target_tick − committed_tick 计，达到 50 tick 时冻结进一步整数与分数额度；当欠账降至阈值以下且没有阻塞条目时重锚恢复，背压期间耗时舍弃。已进入开放 tick 的有效结算义务保留。
 2. 按持久索引查找下一未结算世界事件。仅在可证无待处理条目的区间跳跃封口，同时排除并发插入。打开最早可处理的 tick，写入 open_tick，再按完整排序键逐项结算。离散开闭、接纳和出队由同一写者串行化。
-3. 每次 X1 提交更新事件水位和接纳下界。最后一项后在事务内再次检查同刻 pending 集合，空则封口并清空 open_tick；结算最后一项和封口可合并。重启发现 open_tick 继续闭合它，普通查询返回 TIME_SETTLING（候选等待预算 100ms 真实单调时间）。对外快照从同一读取事务检查封口与领域数据。
+3. 每次 X1 提交更新事件水位和接纳下界。最后一项后在事务内再次检查同刻 pending 集合，空则封口并清空 open_tick；结算最后一项和封口可合并。重启按 TIME-ORDER/2 核验版本与前缀后继续闭合同版 open_tick，旧版本开放 tick 进入隔离，普通查询返回 TIME_SETTLING（候选等待预算 100ms 真实单调时间）。对外快照从同一读取事务检查封口与领域数据。
 4. 新普通写入由服务器分配最早合法开放 tick，并服从更早已排期事项。若当前封口且预算尚未到下一 tick，等待有效时间，暂停时直接返回 TIME_PAUSED。硬边界已通过时，无法放入正确同刻序位的新规则拒绝或推至经其领域允许的未来 tick，验证 D09/D10 后才能接受。
 5. 授权 expiry_tick 使用 [start_tick, expiry_tick)；到期与预激活均由规则模块注册硬边界。如果已排期的不可迟延变更无法兑现已保护义务，停在最早故障事件并报警。可控变更拒绝或在同一事务原子替换。绝不以后台处理 UTC 或当前 target_tick 充当事件前态。

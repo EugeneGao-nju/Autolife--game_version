@@ -53,9 +53,11 @@ class Runtime:
 
 
 DDL = """
-CREATE TABLE queue(tick INT, priority INT, seq INT, id TEXT PRIMARY KEY, kind TEXT);
-CREATE TABLE boundary(sealed INT, tick INT, priority INT, seq INT, id TEXT);
-INSERT INTO boundary VALUES (0, 0, 0, 0, '');
+CREATE TABLE queue(tick INT, priority INT, suborder INT, seq INT, id TEXT PRIMARY KEY, kind TEXT);
+CREATE TABLE boundary(sealed INT, tick INT, priority INT, suborder INT, seq INT, id TEXT);
+INSERT INTO boundary VALUES (0, 0, 0, 0, 0, '');
+CREATE TABLE order_format(version INT);
+INSERT INTO order_format VALUES (2);
 CREATE TABLE portal(open INT);
 INSERT INTO portal VALUES (1);
 CREATE TABLE position(cell TEXT);
@@ -79,19 +81,26 @@ CREATE TABLE correction(recovery TEXT PRIMARY KEY, item TEXT, level INT);
 """
 
 
-def admit(db, key, kind):
+def admit(db, tick, sequence, event, kind):
+    if db.execute("SELECT version FROM order_format").fetchone() != (2,):
+        raise ValueError("unverified old or unknown order format")
+    category, suborder = {
+        "expiry": (10, 0), "ordinary_expiry": (10, 0), "activate": (10, 1),
+        "arrive": (20, 0), "lock": (30, 0),
+    }[kind]
+    key = tick, category, suborder, sequence, event
     sealed, *watermark = db.execute("SELECT * FROM boundary").fetchone()
     if key[0] <= sealed or key <= tuple(watermark):
         raise ValueError("sealed or passed")
     with db:
-        db.execute("INSERT INTO queue VALUES(?,?,?,?,?)", (*key, kind))
+        db.execute("INSERT INTO queue VALUES(?,?,?,?,?,?)", (*key, kind))
 
 
 def settle(db, stop_after=None):
-    row = db.execute("SELECT * FROM queue ORDER BY tick,priority,seq,id LIMIT 1").fetchone()
+    row = db.execute("SELECT * FROM queue ORDER BY tick,priority,suborder,seq,id LIMIT 1").fetchone()
     if row is None:
         return None
-    tick, priority, seq, event, kind = row
+    tick, priority, suborder, seq, event, kind = row
 
     def write(stage, statement, params=()):
         db.execute(statement, params)
@@ -100,6 +109,9 @@ def settle(db, stop_after=None):
 
     with db:
         outcome = kind
+        if kind == "activate":
+            outcome = ("activated" if db.execute("SELECT open FROM portal").fetchone()[0]
+                       else "rejected-authorization-expired")
         if kind in {"expiry", "lock"}:
             write("portal", "UPDATE portal SET open=0")
         if (kind in {"expiry", "arrive", "ordinary_expiry"}
@@ -116,8 +128,8 @@ def settle(db, stop_after=None):
             write("occupation", "UPDATE occupation SET cell=?", (cell,))
             write("lease", "DELETE FROM lease")
             write("action", "UPDATE action SET phase=?", (outcome,))
-        write("watermark", "UPDATE boundary SET tick=?,priority=?,seq=?,id=?",
-              (tick, priority, seq, event))
+        write("watermark", "UPDATE boundary SET tick=?,priority=?,suborder=?,seq=?,id=?",
+              (tick, priority, suborder, seq, event))
         write("receipt", "INSERT INTO receipt VALUES (?,?)", (event, outcome))
         write("history", "INSERT INTO history VALUES (?,?)", (event, outcome))
         write("outbox", "INSERT INTO outbox VALUES (?,?)", (event, outcome))
@@ -170,6 +182,28 @@ class Probe(unittest.TestCase):
         db.executescript(DDL)
         return db, path
 
+    def test_versioned_hard_boundary_order_both_acceptance_orders(self):
+        for expiry_seq, activation_seq in ((8, 9), (9, 8)):
+            db, path = self.database()
+            admit(db, 20, activation_seq, "activate", "activate")
+            admit(db, 20, 1, "arrival", "arrive")
+            admit(db, 20, expiry_seq, "expiry", "expiry")
+            self.assertEqual(settle(db), "ruptured")
+            self.assertEqual(settle(db), "rejected-authorization-expired")
+            with sqlite3.connect(path) as reopened:
+                self.assertEqual(reopened.execute("SELECT priority,suborder,seq,id FROM boundary").fetchone(),
+                                 (10, 1, activation_seq, "activate"))
+                self.assertEqual(replay(reopened, ("w", "main", "g1"), "activate"),
+                                 ("rejected-authorization-expired",))
+            with self.assertRaises(ValueError):
+                admit(db, 20, 99, "past", "expiry")
+            self.assertEqual(settle(db), "arrive")
+            self.assertEqual(read_confirmed(db), "escape")
+        with db:
+            db.execute("UPDATE order_format SET version=1")
+        with self.assertRaises(ValueError):
+            admit(db, 30, 99, "legacy", "expiry")
+
     def test_equal_cognition_at_rates_and_utc_jumps(self):
         totals = []
         for rate in (1, 3):
@@ -221,9 +255,9 @@ class Probe(unittest.TestCase):
         for arrival, expected in ((4, "success"), (5, "ruptured"), (6, "ruptured")):
             with self.subTest(arrival=arrival, scene_runtime="Dormant"):
                 db, _ = self.database()
-                admit(db, (arrival, 20, 1, "arrival"), "arrive")
-                admit(db, (5, 10, 2, "expiry"), "expiry")
-                admit(db, (7, 30, 3, "lock"), "lock")
+                admit(db, arrival, 1, "arrival", "arrive")
+                admit(db, 5, 2, "expiry", "expiry")
+                admit(db, 7, 3, "lock", "lock")
                 self.assertEqual(settle(db), expected)
                 while settle(db) is not None:
                     pass
@@ -231,8 +265,8 @@ class Probe(unittest.TestCase):
 
     def test_ordinary_expiry(self):
         db, _ = self.database()
-        admit(db, (5, 20, 1, "arrival"), "arrive")
-        admit(db, (5, 10, 2, "expiry"), "ordinary_expiry")
+        admit(db, 5, 1, "arrival", "arrive")
+        admit(db, 5, 2, "expiry", "ordinary_expiry")
         self.assertEqual(settle(db), "cancelled")
         self.assertEqual(db.execute("SELECT cell FROM occupation").fetchone(), ("source",))
 
@@ -245,8 +279,8 @@ class Probe(unittest.TestCase):
 
     def test_x1_faults_and_ack_loss(self):
         db, path = self.database()
-        admit(db, (4, 20, 1, "a"), "arrive")
-        admit(db, (5, 10, 2, "b"), "expiry")
+        admit(db, 4, 1, "a", "arrive")
+        admit(db, 5, 2, "b", "expiry")
         before = list(db.iterdump())
         for marker in ("position", "occupation", "lease", "action", "quota",
                        "watermark", "receipt", "history", "outbox", "queue", "seal"):
@@ -268,18 +302,18 @@ class Probe(unittest.TestCase):
 
     def test_open_tick_and_causal_insert(self):
         db, _ = self.database()
-        admit(db, (4, 20, 1, "a"), "arrive")
-        admit(db, (4, 30, 2, "b"), "lock")
+        admit(db, 4, 1, "a", "arrive")
+        admit(db, 4, 2, "b", "lock")
         settle(db)
         self.assertEqual(read_confirmed(db), "TIME_SETTLING")
         with self.assertRaises(ValueError):
-            admit(db, (4, 10, 3, "bad"), "expiry")
-        admit(db, (4, 30, 3, "c"), "lock")
+            admit(db, 4, 3, "bad", "expiry")
+        admit(db, 4, 3, "c", "lock")
         settle(db)
         settle(db)
         self.assertEqual(read_confirmed(db), "target")
         with self.assertRaises(ValueError):
-            admit(db, (4, 30, 4, "late"), "lock")
+            admit(db, 4, 4, "late", "lock")
 
     def test_correction_is_bounded_and_isolated(self):
         db, _ = self.database()
@@ -315,7 +349,7 @@ class Probe(unittest.TestCase):
         external_cost = sqlite3.connect(":memory:")
         self.addCleanup(external_cost.close)
         external_cost.execute("CREATE TABLE fee(request TEXT PRIMARY KEY, amount INT)")
-        admit(db, (4, 20, 1, "a"), "arrive")
+        admit(db, 4, 1, "a", "arrive")
         launched = ("w", "main", "g1")
         self.assertEqual(settle(db), "success")  # model remains pending
         with db:
