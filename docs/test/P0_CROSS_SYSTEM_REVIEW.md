@@ -4,7 +4,11 @@
 
 冻结依据包括 [AGENTS.md](../../AGENTS.md)、[世界 W-001–044](../design/WORLD_ARCHITECTURE.md)、[地图规范](../design/MAP_SYSTEM.md)、[地图命令](../design/MAP_COMMAND_CONTRACT.md)、[地图数据](../design/MAP_DATA_CONTRACT.md)、[场景规范](../design/SCENE_SYSTEM.md)、[场景命令](../design/SCENE_COMMAND_CONTRACT.md)、[场景数据](../design/SCENE_DATA_CONTRACT.md)、[场景 D09–D14、X1、R06/R07/R10/R14](../design/SCENE_REVIEW_RESOLUTION.md)和[冻结报告](../releases/SCENE_SYSTEM_V1.0.0_FREEZE.md)。
 
-## 设计结论及锁定证据
+## 当前结论
+
+**REVISED_PENDING_INDEPENDENT_REREVIEW**。独立复验判 P0 BLOCKED（A1/B1/C1），下文保留原轮证据，当前修订、测试及全体 head 以文末复审记录为准。P1–P6 正式验收仍为 **NOT RUN**。
+
+## 原轮设计结论及锁定证据
 
 PASS 表示此轮审查范围内设计对齐。CONDITIONAL 表示设计选定失败关闭条件，相关依赖的签收和可实现性仍需独立确认。此轮发现没有要求改动冻结行为，未发现新的冻结设计阻塞。#9 的 RR-01 沿用题述的原 SHA 独立 PASS。锁定分支中的修订报告保留了较早的待复验状态，PR 正文亦不是当前证据。本轮只回归原 RR-01 探针，把新增授权门留给下一次复验。
 
@@ -80,9 +84,70 @@ Python 3.12.14、SQLite 3.53.1、地图跨语言 TypeScript 5.8.3。临时 SQLit
 
 未运行的项包括历史 rc.2/rc.3 场景树复现、浏览器/构建、目标宿主和原认知真实接入、现实供应商及账本，以及 P1–P6 正式验收（均 **NOT RUN**）。此次审查不构成冻结批准。
 
-## 下一位独立 Codex 的复验清单
+## 原轮独立复验清单
 
 1. 用上表精确 SHA 锁定九个新 head 和 main，核验 GitHub PR 仍为同仓开放草案。比对各单文件联合修订与基准，核实冻结文档和既有 RR-01 修订原文未动。
 2. 复跑本页命令。改变同刻接纳序号与稳定 ID，分别以较早到达、休眠唤醒、批准撤销、失效备用资源和提交 ACK 丢失复核 D13/X1。证据使用有效事件前态。
 3. 单独复核授权门的实施可行性，模拟两个收件人、撤权前后及未知接收写入、旧回执和公开投影差分。核验人格首次发布与屏障、合成时钟和旧世代前置、真实账本隔离。
 4. 将工程占用、材料扣减故障和组织转授放进同一有效时序，再覆核原验收门与本次有条件项。记录精确 SHA、命令、反例、退出码和设计结论。
+
+## 独立复验修订 · REVISED_PENDING_INDEPENDENT_REREVIEW
+
+证据为[独立 Codex 会话](https://chatgpt.com/local/6b14dc42-728c-83ea-a227-c3050b5b80e8)及任务中转述的 A1/B1/C1 精确反例。本任务使用转述和锁定仓库重验，未独立读到该会话正文。复验起点 #18 固定 `ecc1cf8d110664f25501fbdc8af968d52e49eeea`。基准 main 为 `9d32e570955683b0b987d99d79813e05c1e1ea82`。原轮 PASS/CONDITIONAL 仅为历史记录。当前 P0 待独立复验，负责人未批准冻结。
+
+| 阻塞项 | 修订与权威 | 合成反例 |
+|---|---|---|
+| A1 | #17 TIME 数据/命令/规范/接口定义 TIME-ORDER/2，#13 ACTION 命令/规范/接口、#9 RULES 规范与命令、#15 水位引用同条。版本 2 在接纳号前持久化硬边界子序。旧键保留历史，缺可信封口迁移切点时停止。 | 双向 8/9、较早正常到达、同刻失败阻断、原 ID 业务拒绝及丢 ACK 重放、独立兜底、封口后回插与旧格式拒绝。已有 RR-01 原探针不改。 |
+| B1 | #15 PERSISTENCE_SYSTEM §3 定 DELIVERY-FENCE/1，#9 命令 §7、#12 PI-04/07/08/09、#16 持久消费共同引用。资格由 RULES 判定，Runtime 排序，实际端核验。 | 两个独立 SQLite 连接模拟持有不同令牌的执行者；提交前故障、接管隔断、先撤权拒交、未知派发不重发、另一接收者合法提交后丢 ACK 并撤权。合成出口测试没有测生产传输、真实跨进程锁。 |
+| C1 | #15 PERSISTENCE_SYSTEM §§4–5 定 PERSONA-COMPLETE/1，#16 文件契约引用。准备指针不对外读取，首次完成同认知事务持久化 DB 版本、同键 Inbox/效果、合法消费证据及完成标记。 | 指针已切而完成回滚、隔断旧端后撤权恢复旧文件集、孤立 Inbox 拒发、合法完成丢 ACK 后证据保留、第三哈希拒绝。SQLite 合成事务与临时文件各自验证。 |
+
+### 固定 head
+
+各 PR 均为本仓目标 main 的开放草案。旧 head 为独立复验起点；未涉及的 #10/#11/#14 保留原 head。#18 本修订的精确提交由同一草案 PR 的 head 提供。
+
+| PR | 起点 SHA | 本轮 head |
+|---|---|---|
+| [#9](https://github.com/EugeneGao-nju/Autolife--game_version/pull/9) | [`27bfb56fce4b166476b6d9c0fa3fbfeab0c6247d`](https://github.com/EugeneGao-nju/Autolife--game_version/commit/27bfb56fce4b166476b6d9c0fa3fbfeab0c6247d) | [`da539708f70ddb79f05354b190f891fc925b1ce5`](https://github.com/EugeneGao-nju/Autolife--game_version/commit/da539708f70ddb79f05354b190f891fc925b1ce5) |
+| [#10](https://github.com/EugeneGao-nju/Autolife--game_version/pull/10) | [`b77058240f6439bb04c5073401e9cb1ea66cc40c`](https://github.com/EugeneGao-nju/Autolife--game_version/commit/b77058240f6439bb04c5073401e9cb1ea66cc40c) | [`b77058240f6439bb04c5073401e9cb1ea66cc40c`](https://github.com/EugeneGao-nju/Autolife--game_version/commit/b77058240f6439bb04c5073401e9cb1ea66cc40c) |
+| [#11](https://github.com/EugeneGao-nju/Autolife--game_version/pull/11) | [`bbf5a2b07d552cd2f0a9ef6fd6bf931959c9db53`](https://github.com/EugeneGao-nju/Autolife--game_version/commit/bbf5a2b07d552cd2f0a9ef6fd6bf931959c9db53) | [`bbf5a2b07d552cd2f0a9ef6fd6bf931959c9db53`](https://github.com/EugeneGao-nju/Autolife--game_version/commit/bbf5a2b07d552cd2f0a9ef6fd6bf931959c9db53) |
+| [#12](https://github.com/EugeneGao-nju/Autolife--game_version/pull/12) | [`3657b1b265ae5384a885f056147adbc915e3b6ad`](https://github.com/EugeneGao-nju/Autolife--game_version/commit/3657b1b265ae5384a885f056147adbc915e3b6ad) | [`9672116e6b935c1b842d08a7ebcae2d46667bfeb`](https://github.com/EugeneGao-nju/Autolife--game_version/commit/9672116e6b935c1b842d08a7ebcae2d46667bfeb) |
+| [#13](https://github.com/EugeneGao-nju/Autolife--game_version/pull/13) | [`727e6a6074d9efc9820de18f0718790a00416e9b`](https://github.com/EugeneGao-nju/Autolife--game_version/commit/727e6a6074d9efc9820de18f0718790a00416e9b) | [`95d479a986e64d9006455d681c53915f7e8c2851`](https://github.com/EugeneGao-nju/Autolife--game_version/commit/95d479a986e64d9006455d681c53915f7e8c2851) |
+| [#14](https://github.com/EugeneGao-nju/Autolife--game_version/pull/14) | [`757519882f07f6c68e4048b0aaa77b089bbb1b3a`](https://github.com/EugeneGao-nju/Autolife--game_version/commit/757519882f07f6c68e4048b0aaa77b089bbb1b3a) | [`757519882f07f6c68e4048b0aaa77b089bbb1b3a`](https://github.com/EugeneGao-nju/Autolife--game_version/commit/757519882f07f6c68e4048b0aaa77b089bbb1b3a) |
+| [#15](https://github.com/EugeneGao-nju/Autolife--game_version/pull/15) | [`b7f62f8aaf78e6677c9e052640426f04e7279ce8`](https://github.com/EugeneGao-nju/Autolife--game_version/commit/b7f62f8aaf78e6677c9e052640426f04e7279ce8) | [`183420802d4c81fb54c29c7d86438b56d85f2183`](https://github.com/EugeneGao-nju/Autolife--game_version/commit/183420802d4c81fb54c29c7d86438b56d85f2183) |
+| [#16](https://github.com/EugeneGao-nju/Autolife--game_version/pull/16) | [`720024cd49075ab2f97d4cc63054914669700944`](https://github.com/EugeneGao-nju/Autolife--game_version/commit/720024cd49075ab2f97d4cc63054914669700944) | [`d5ce5624af26a0d06400602656b97caba7f2b149`](https://github.com/EugeneGao-nju/Autolife--game_version/commit/d5ce5624af26a0d06400602656b97caba7f2b149) |
+| [#17](https://github.com/EugeneGao-nju/Autolife--game_version/pull/17) | [`e1b5310ca60407055d282614d2abc114b695c393`](https://github.com/EugeneGao-nju/Autolife--game_version/commit/e1b5310ca60407055d282614d2abc114b695c393) | [`79d373f750a677e90b2235e60dbe4bc9e0387e77`](https://github.com/EugeneGao-nju/Autolife--game_version/commit/79d373f750a677e90b2235e60dbe4bc9e0387e77) |
+
+### 本轮实际命令
+
+Python 3.12.14、SQLite 3.53.1、沿用原型冻结依赖和原轮已编译 TypeScript 向量工具。各命令从相应工作树仓库根执行，明确标注原型根的除外。输入为合成数据与本地临时文件。
+
+| 工作树 | 命令 | 退出码 | 实测 |
+|---|---|---|---|
+| review | `python3 -B prototypes/phaser-spike/tests/cross_system_review/probe.py` | 0 | PASS，8 个联合测试，含 A1/B1/C1。 |
+| pr9 | `python3 -B prototypes/phaser-spike/tests/world_rules_review/rr01_probe.py` | 0 | PASS RR-01 lost ACK: reopen finds atomic rejection, receipt, outbox and exact watermark: ((2, 0, 0, 'E'), ('activation', 'activation-cmd', 'rejected-authorization-expired'), ('activation', 'rejected-authorization-expired')) PASS RR-01 rejection replay and later lawful settlement: ('rejected-authorization-expired', True, 'arrived-E', 'applied') PASS RR-01 replay after later events does not duplicate or rewind: ('rejected-authorization-expired', True, (4, 0, 0, 'E'), 4, 4)  |
+| pr9 | `python3 -B prototypes/phaser-spike/tests/world_rules_review/revision_probe.py` | 0 | PASS M06 resumed effective boundary: ('ruptured', 'E1') PASS N01 WR-T31/32 provisioned needs and cognitive schedule: (True, ('ORIENT', 'PLAN', 'BROWSE', 'APPRAISE', 'CONSOLIDATE', 'WRITE'), False, False) PASS revision reference assertions (finite synthetic semantics)  |
+| pr10 | `python3 -B prototypes/phaser-spike/tests/society_review/society_reference_assertions.py` | 0 | Ran 36 tests in 0.043s  OK  |
+| pr11 | `python3 -B -m unittest discover -s prototypes/phaser-spike/tests/construction_review` | 0 | Ran 14 tests in 0.313s  OK  |
+| pr12 | `python3 -B -m unittest discover -s docs/test/perception_reference` | 0 | Ran 66 tests in 0.002s  OK  |
+| pr13 | `python3 -B -m unittest discover -s tests/fixtures/action_p0` | 0 | Ran 54 tests in 0.028s  OK  |
+| pr14 | `python3 -B -m unittest discover -s prototypes/phaser-spike/tests/entity_review` | 0 | Ran 48 tests in 0.005s  OK  |
+| pr14 | `python3 -B prototypes/phaser-spike/tests/entity_review/check_faults.py` | 0 | DETECTED generation: test_E08_01_old_generation_checked_before_replay DETECTED cascade: test_E07_03_delete_has_no_cognitive_cascade 8 injected faults detected  |
+| pr15 | `python3 -B -m unittest discover -s prototypes/phaser-spike/tests/persistence_review` | 0 | Ran 16 tests in 0.785s  OK  |
+| pr15 | `python3 -B -m json.tool contracts/snapshot_manifest.schema.json` | 0 |         }     } }  |
+| pr16 | `python3 -B -m unittest discover -s prototypes/phaser-spike/tests/cognition_bridge_review` | 0 | Ran 28 tests in 0.083s  OK  |
+| pr17 | `python3 -B prototypes/phaser-spike/tests/time_review/probe.py` | 0 | Ran 12 tests in 0.579s  OK  |
+| review | `python3 -B prototypes/phaser-spike/tests/scene_review/rc4_probe.py` | 0 | D PASS existing G-S and M07-M10 gate lines unchanged D PASS conflicting old rules removed from active documents; all three state actual-recipient key PASS rc.4 reference assertions {'A': 15, 'B': 8, 'C': 16, 'D': 4} 43  |
+| review | `python3 -B prototypes/phaser-spike/tests/scene_review/rc4_independent_probe.py` | 0 | PASS X3 timed passage: ['ordinary'] PASS X3 timed teleport: ['magic'] PASS 8 independent rc.4 extension assertions  |
+| review | `python3 -B prototypes/phaser-spike/tests/map_review/legacy_probe.py` | 0 | PASS 27 upstream TMX decoded 625 ground cells; nonzero tileset offset requires handling or rejection upstream normalized ground SHA256 d2f61db3da94c37b02e2c7d6f2f8d5b1c9b20d1be98b48ae01c06e14b9714d29 Total: 27 assertion groups passed  |
+| review | `python3 -B prototypes/phaser-spike/tests/map_review/verify_docs.py` | 0 | PASS 20 map decisions, 44 world decisions, retained rc.2 report, 33 matrix rows, M01–M13, archive paths  |
+| 原型根 | `node .work/cross-system-review/ts/coordinates.js tests/map_review/vectors.json > .work/cross-system-review/vectors.json` | 0 | PASS，本地向量。 |
+| 原型根 | `python3 -B tests/map_review/rc3_probe.py .work/cross-system-review/vectors.json` | 1 | 工作目录错误，找不到相对根的 Schema。 |
+| review | `python3 -B prototypes/phaser-spike/tests/map_review/rc3_probe.py prototypes/phaser-spike/.work/cross-system-review/vectors.json` | 0 | PASS，改用正确根目录后 34 组。 |
+| 原型根 | `.work/cross-system-review/venv/bin/python -B -m pytest -q -p no:cacheprovider --basetemp=.work/cross-system-review/pytest-followup tests` | 0 | PASS，25 例。 |
+
+### 下一轮独立复验
+
+1. 锁定 #18 当前 head 和表中九个精确 SHA；比对主线冻结路径、既有 RR-01 和原探针覆盖。重新运行本轮命令。
+2. 翻转条件激活与撤权的接纳顺序，验证大小比较、同版开 tick 前缀恢复、不同版本拒混排及旧键隔离。
+3. 在实际边界模型注入旧执行者、撤权、世代变化及提交前后崩溃，检查未释放单元、未知外部尝试、不同收件人和公开回执。对首次人格完成插入准备指针、孤立消费及遗失 ACK 并检查相同切点。
+4. 保留 P2/P3 传输与跨进程隔断、P4 目标宿主和原核心入口的正式门，P1–P6 正式验收 **NOT RUN**。审查者独立记录结论后再由负责人决策。
