@@ -68,3 +68,7 @@ npm --prefix client --cache "$PWD/.work/npm" audit
 - TypeScript 类型检查、Vite 正式构建和 Chromium E2E 均通过。两房间往返、认知事件去重、SQLite 重启恢复、浏览器关闭后继续 tick、低 revision 备份恢复后正常移动仍通过。
 - 页面异常、未处理拒绝、页面崩溃和关键 GET 请求失败的四个负向用例均验证了非零退出。npm audit 和 pip-audit 均为零已知漏洞。大 chunk 警告仍存在。
 - 详细前后对比和未验证事项见 [工程审查报告](P0-02-CODE-REVIEW.md)。本轮使用合成数据，真实模型调用为 0。
+
+## 结项候选补证
+
+第 19 号草案的 [首期 Web 最低参考环境](P0_WEB_REFERENCE_BENCHMARK.md)记录后续桌面及模拟触摸补测、实际资源约束、逐轮数据和复现命令。本报告上方保留原轮未验证事项。当前 Phaser Web 选型批准状态见[结项批准记录](../releases/P0_CLOSEOUT.md)。
