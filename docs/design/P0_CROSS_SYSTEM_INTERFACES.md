@@ -1,6 +1,6 @@
 # 九系统 P0 联合接口候选
 
-状态为 **REVISED_PENDING_INDEPENDENT_REREVIEW**。本表的 A1、B1、C1 联合设计以 TIME-ORDER/2、DELIVERY-FENCE/1、PERSONA-COMPLETE/1 为准。以 [冻结补充 D09–D14、X1、R06/R07/R10/R14](SCENE_REVIEW_RESOLUTION.md) 为优先依据。原始及修订 SHA、文件路径与测试见[审查报告](../test/P0_CROSS_SYSTEM_REVIEW.md)。表内接口名称代表逻辑交接，传输、物理 Schema 与实装仍走原验收门。
+设计准备评审通过，确认范围和独立证据见[当前结果](../test/P0_CROSS_SYSTEM_REVIEW.md#当前结果--p0-设计准备评审通过)。本表的 A1、B1、C1 联合设计以 TIME-ORDER/2、DELIVERY-FENCE/1、PERSONA-COMPLETE/1 为准。以 [冻结补充 D09–D14、X1、R06/R07/R10/R14](SCENE_REVIEW_RESOLUTION.md) 为优先依据。原始及修订 SHA、文件路径与测试见[审查报告](../test/P0_CROSS_SYSTEM_REVIEW.md)。表内接口名称代表逻辑交接，传输、物理 Schema 与实装仍走原验收门。
 
 ## 联合交接矩阵
 

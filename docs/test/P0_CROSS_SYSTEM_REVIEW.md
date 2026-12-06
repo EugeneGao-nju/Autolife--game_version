@@ -4,9 +4,11 @@
 
 冻结依据包括 [AGENTS.md](../../AGENTS.md)、[世界 W-001–044](../design/WORLD_ARCHITECTURE.md)、[地图规范](../design/MAP_SYSTEM.md)、[地图命令](../design/MAP_COMMAND_CONTRACT.md)、[地图数据](../design/MAP_DATA_CONTRACT.md)、[场景规范](../design/SCENE_SYSTEM.md)、[场景命令](../design/SCENE_COMMAND_CONTRACT.md)、[场景数据](../design/SCENE_DATA_CONTRACT.md)、[场景 D09–D14、X1、R06/R07/R10/R14](../design/SCENE_REVIEW_RESOLUTION.md)和[冻结报告](../releases/SCENE_SYSTEM_V1.0.0_FREEZE.md)。
 
-## 当前结论
+## 当前结果 · P0 设计准备评审通过
 
-**REVISED_PENDING_INDEPENDENT_REREVIEW**。独立复验判 P0 BLOCKED（A1/B1/C1），下文保留原轮证据，当前修订、测试及全体 head 以文末复审记录为准。P1–P6 正式验收仍为 **NOT RUN**。
+负责人高煜金于 2026-12-06 确认九系统联合审查及 A1/B1/C1 定稿方案，授权将确认和证据写入仓库，并委托独立 Codex 复核文档写入版本。此前独立 Codex 只读复验锁定 #18 的 `ed5c430b7f8fdfa53142ad01e8b375460481ffde` 与九个组件 head，A1/B1/C1 均 **PASS**，无新增 P0 阻塞。完整 SHA、证据来源和本次核对见[独立复验证据摘要](P0_CROSS_SYSTEM_INDEPENDENT_REREVIEW_SUMMARY.md)。
+
+负责人确认的范围是本设计方案及 P0 设计准备评审。#18 保持开放草案，未合并，未授权全仓正式冻结或启动 P1。P1–P6 正式工程验收未批准，状态均为 **NOT RUN**。下方保留原轮评审及 **REVISED_PENDING_INDEPENDENT_REREVIEW** 历史节点。
 
 ## 原轮设计结论及锁定证据
 
@@ -91,9 +93,9 @@ Python 3.12.14、SQLite 3.53.1、地图跨语言 TypeScript 5.8.3。临时 SQLit
 3. 单独复核授权门的实施可行性，模拟两个收件人、撤权前后及未知接收写入、旧回执和公开投影差分。核验人格首次发布与屏障、合成时钟和旧世代前置、真实账本隔离。
 4. 将工程占用、材料扣减故障和组织转授放进同一有效时序，再覆核原验收门与本次有条件项。记录精确 SHA、命令、反例、退出码和设计结论。
 
-## 独立复验修订 · REVISED_PENDING_INDEPENDENT_REREVIEW
+## 历史节点 · REVISED_PENDING_INDEPENDENT_REREVIEW
 
-证据为[独立 Codex 会话](https://chatgpt.com/local/6b14dc42-728c-83ea-a227-c3050b5b80e8)及任务中转述的 A1/B1/C1 精确反例。本任务使用转述和锁定仓库重验，未独立读到该会话正文。复验起点 #18 固定 `ecc1cf8d110664f25501fbdc8af968d52e49eeea`。基准 main 为 `9d32e570955683b0b987d99d79813e05c1e1ea82`。原轮 PASS/CONDITIONAL 仅为历史记录。当前 P0 待独立复验，负责人未批准冻结。
+此历史节点依据此前提供的 A1/B1/C1 结构化反例与锁定仓库重验。当时的复验起点 #18 固定 `ecc1cf8d110664f25501fbdc8af968d52e49eeea`，冻结基准为 `9d32e570955683b0b987d99d79813e05c1e1ea82`。当时状态为待独立复验。
 
 | 阻塞项 | 修订与权威 | 合成反例 |
 |---|---|---|
