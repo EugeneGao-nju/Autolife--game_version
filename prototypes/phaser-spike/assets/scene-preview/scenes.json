@@ -1,0 +1,43 @@
+{
+  "palette": {
+    "background": "#17191C", "stone": "#303337", "stoneLight": "#56595C",
+    "wood": "#46352B", "woodLight": "#70533C", "gold": "#9A8050", "warm": "#E1B66D"
+  },
+  "wall": { "height": 64, "cap": 6, "cut": 11 },
+  "objects": {
+    "shelf": { "footprint": [[0,0],[1,0]], "blocked": [[0,0],[1,0]],
+      "parts": [{"at":[0,0],"sprite":"books"},{"at":[1,0],"sprite":"books"}] },
+    "desk": { "footprint": [[0,0],[1,0],[2,0]], "blocked": [[0,0],[1,0],[2,0]],
+      "parts": [{"at":[0,0],"sprite":"desk"},{"at":[1,0],"sprite":"desk"},{"at":[2,0],"sprite":"lampDesk"}] },
+    "bed": { "footprint": [[0,0],[1,0],[0,1],[1,1]], "blocked": [[0,0],[1,0],[0,1],[1,1]],
+      "parts": [{"at":[0,0],"sprite":"pillow"},{"at":[1,0],"sprite":"pillow"},{"at":[0,1],"sprite":"quilt"},{"at":[1,1],"sprite":"quilt"}] }
+  },
+  "scenes": [
+    {
+      "id": "S001", "title": "起居书房", "width": 12, "height": 10, "floor": "wood",
+      "spawn": [6,8,0], "facing": "-Y", "reservedSpawn": [5,7,0],
+      "threshold": [6,9,0], "door": [[6,10],[7,10]],
+      "futureArrival": {"scene":"S002","position":[2,1,0]},
+      "furniture": [
+        {"id":"shelf-a","object":"shelf","anchor":[1,0],"rotation":0},
+        {"id":"shelf-b","object":"shelf","anchor":[3,0],"rotation":0},
+        {"id":"shelf-c","object":"shelf","anchor":[5,0],"rotation":0},
+        {"id":"desk","object":"desk","anchor":[2,3],"rotation":0},
+        {"id":"bed","object":"bed","anchor":[8,1],"rotation":0}
+      ],
+      "wallLamps": [[[0,0],[0,1]],[[9,0],[10,0]]],
+      "reliefs": [[[7,0],[8,0]],[[0,5],[0,6]]],
+      "rug": [[5,5],[6,5],[7,5],[5,6],[6,6],[7,6]]
+    },
+    {
+      "id": "S002", "title": "走廊", "width": 5, "height": 14, "floor": "stone",
+      "spawn": [2,1,0], "facing": "+Y",
+      "threshold": [2,0,0], "door": [[2,0],[3,0]], "futureEnd": [2,13,0],
+      "futureArrival": {"scene":"S001","position":[6,8,0]},
+      "furniture": [],
+      "wallLamps": [[[0,2],[0,3]],[[0,6],[0,7]],[[0,10],[0,11]],[[5,4],[5,5]],[[5,8],[5,9]],[[5,12],[5,13]]],
+      "reliefs": [[[0,4],[0,5]],[[0,8],[0,9]],[[0,12],[0,13]],[[2,14],[3,14]]],
+      "rug": []
+    }
+  ]
+}
