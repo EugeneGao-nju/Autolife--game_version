@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Autolife · 场景开发预览</title>
+  <title>Autolife · 双场景试玩</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./style.css">
 </head>
@@ -11,12 +11,11 @@
   <main>
     <header>
       <div>
-        <p class="brand">AUTOLIFE / 场景开发预览</p>
-        <h1 id="title"></h1>
+        <p class="brand">AUTOLIFE / 双场景试玩</p>
+        <h1 id="title">正在读取试玩存档</h1>
       </div>
       <div class="controls">
-        <label>场景 <select id="scene"></select></label>
-        <button id="reset" type="button">重新加载</button>
+        <button id="refresh" type="button">重新同步位置</button>
       </div>
     </header>
     <section aria-label="等距场景">
@@ -42,7 +41,7 @@
     </section>
     <footer>
       <p>方向键 / WASD 移动 · 点击地面检视格坐标</p>
-      <p>切换预览会重置合成状态，门槛不触发跨场景通行。</p>
+      <p>站上门槛后朝门外再走一格。重新打开会恢复已确认的位置。</p>
     </footer>
   </main>
   <script type="module" src="./main.ts"></script>
