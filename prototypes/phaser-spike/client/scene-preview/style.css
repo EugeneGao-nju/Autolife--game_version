@@ -27,3 +27,15 @@ output { color: #cabb9f; font-variant-numeric: tabular-nums; }
 #result { color: #e1b66d; }
 footer { color: #ada496; }
 footer p { margin: 12px 0 0; }
+#interaction, #interaction-result { color: #e1b66d; }
+output:empty { display: none; }
+dialog {
+  max-width: min(420px, calc(100% - 32px));
+  padding: 22px 26px;
+  border: 1px solid #9a8050;
+  background: #232125;
+  color: #e2d8c6;
+}
+dialog::backdrop { background: #101013b3; }
+dialog h2 { margin: 0 0 14px; font: 600 26px/1.25 Georgia, serif; }
+dialog button { margin-left: 0; }

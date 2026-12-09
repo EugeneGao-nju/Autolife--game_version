@@ -37,13 +37,21 @@
         <output id="position"></output>
         <output id="picked"></output>
         <output id="result" aria-live="polite"></output>
+        <output id="interaction"></output>
+        <output id="interaction-result" aria-live="polite"></output>
       </div>
     </section>
     <footer>
-      <p>方向键 / WASD 移动 · 点击地面检视格坐标</p>
+      <p>方向键 / WASD 移动 · 靠近书架或台灯后按 E 或点击物件</p>
       <p>站上门槛后朝门外再走一格。重新打开会恢复已确认的位置。</p>
     </footer>
   </main>
+  <dialog id="shelf" aria-labelledby="shelf-title">
+    <h2 id="shelf-title">书架</h2>
+    <p>《雨夜守灯记》</p>
+    <p>旅人把湿手套搁在窗边。守灯人添了半匙油，说等雨小些，再把门闩拨开。</p>
+    <button id="close-shelf" type="button" autofocus>关闭</button>
+  </dialog>
   <script type="module" src="./main.ts"></script>
 </body>
 </html>

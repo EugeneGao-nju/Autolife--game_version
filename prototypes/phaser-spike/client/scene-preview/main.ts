@@ -1,8 +1,8 @@
 import Phaser from 'phaser'
 import data from '../../assets/scene-preview/scenes.json'
-import {key,load,pick,project,type Point} from './model.ts'
+import {key,load,pick,project,studyProp,worldPointer,type Point,type StudyProp} from './model.ts'
 import {order} from './depth.ts'
-import {actorPart,furniturePart,paintFloor,wallPart,type DrawPart} from './art.ts'
+import {actorPart,furniturePart,hits,paintFloor,wallPart,type DrawPart} from './art.ts'
 
 const viewport = [1000,520]
 const anchor = viewport.map(n=>n/2)
@@ -13,6 +13,11 @@ const title = document.querySelector('#title')!
 const position = document.querySelector('#position')!
 const picked = document.querySelector('#picked')!
 const result = document.querySelector('#result')!
+const hint = document.querySelector('#interaction')!
+const feedback = document.querySelector('#interaction-result')!
+const shelf = document.querySelector<HTMLDialogElement>('#shelf')!
+const closeShelf = document.querySelector<HTMLButtonElement>('#close-shelf')!
+const propNames: Record<StudyProp,string> = {shelf:'查看书架',lamp:'切换台灯（临时灯效）'}
 const maps = data.scenes.map(config=>load(config,data.objects))
 interface Snapshot {
   scene: string
@@ -39,6 +44,8 @@ class Preview extends Phaser.Scene {
   private pending = false
   private needsRefresh = true
   private staticParts: DrawPart[] = []
+  private frontToBack: DrawPart[] = []
+  private lampOn = true
   private actor!: Phaser.GameObjects.Graphics
   private marker!: Phaser.GameObjects.Graphics
   private shadow!: Phaser.GameObjects.Graphics
@@ -53,10 +60,21 @@ class Preview extends Phaser.Scene {
     })
     wallSelect.addEventListener('change',()=>{ if (this.state) this.drawActor() })
     cameraSelect.addEventListener('change',()=>{ if (this.state) this.applyCamera() })
-    this.game.canvas.addEventListener('click',event=>{ if (this.state) this.selectCell(event) })
+    closeShelf.addEventListener('click',()=>shelf.close())
+    shelf.addEventListener('close',()=>this.game.canvas.focus({preventScroll:true}))
+    this.game.canvas.addEventListener('click',event=>{
+      if (this.state && !shelf.open) this.selectCell(event)
+    })
     window.addEventListener('keydown',event=>{
+      if (shelf.open || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
       if (event.target instanceof HTMLElement && event.target.closest('button,select,input')) return
-      const delta = keys[event.key.length===1 ? event.key.toLowerCase() : event.key]
+      const pressed = event.key.length===1 ? event.key.toLowerCase() : event.key
+      if (pressed==='e') {
+        event.preventDefault()
+        if (!event.repeat) this.interact()
+        return
+      }
+      const delta = keys[pressed]
       if (!delta) return
       event.preventDefault()
       if (!event.repeat) void this.move(delta)
@@ -123,7 +141,47 @@ class Preview extends Phaser.Scene {
     this.state = snapshot
     this.needsRefresh = false
     if (sceneChanged) this.loadScene(snapshot.scene)
+    feedback.textContent = ''
     this.drawActor()
+    this.updateHint()
+  }
+
+  private reachableProps() {
+    return this.state && !this.needsRefresh ? this.map.propsInReach(this.state.position) : []
+  }
+
+  private updateHint() {
+    const props = new Set(this.reachableProps().map(part=>studyProp(part.sprite)!))
+    const [prop] = props
+    hint.textContent = props.size > 1 ? '点击要互动的物件' : prop ? `E · ${propNames[prop]}` : ''
+  }
+
+  private interact(clicked?: DrawPart) {
+    if (this.pending || this.needsRefresh || shelf.open || this.map.config.id!=='S001') return
+    const near = this.reachableProps()
+    const props = new Set(near.map(part=>studyProp(part.sprite)!))
+    const prop = clicked ? studyProp(clicked.sprite ?? '') : props.values().next().value
+    if (clicked && !near.some(part=>part.id===clicked.id && part.component===clicked.component) ||
+        !clicked && !prop) {
+      feedback.textContent = '请走到物件相邻的一格'
+      return
+    }
+    if (!clicked && props.size > 1) {
+      feedback.textContent = '附近有多个物件，请点击选择'
+      return
+    }
+    if (prop==='shelf') {
+      feedback.textContent = ''
+      shelf.showModal()
+      return
+    }
+    if (prop==='lamp') {
+      this.lampOn = !this.lampOn
+      const part = this.map.parts.find(part=>part.sprite==='lampDesk')!
+      const drawn = this.staticParts.find(part=>part.sprite==='lampDesk')!
+      furniturePart(drawn.model,part,data.palette,this.lampOn)
+      feedback.textContent = `临时灯效 · ${this.lampOn ? '已点亮' : '已熄灭'}`
+    }
   }
 
   private loadScene(scene: string) {
@@ -140,7 +198,7 @@ class Preview extends Phaser.Scene {
     this.marker = this.add.graphics().setDepth(-2)
     this.shadow = this.add.graphics().setDepth(-1)
     this.staticParts = this.map.edges.map(edge=>wallPart(this.add.graphics(),edge,this.map,data.palette,data.wall))
-    this.staticParts.push(...this.map.parts.map(part=>furniturePart(this.add.graphics(),part,data.palette)))
+    this.staticParts.push(...this.map.parts.map(part=>furniturePart(this.add.graphics(),part,data.palette,this.lampOn)))
     this.actor = this.add.graphics()
     this.applyCamera()
   }
@@ -166,13 +224,25 @@ class Preview extends Phaser.Scene {
       part.model.setVisible(!part.front || wallSelect.value!=='hidden')
       part.model.setAlpha(part.front && wallSelect.value==='transparent' ? .28 : 1)
     })
+    this.frontToBack = [...sorted].reverse()
     this.game.canvas.dataset.objects = String(this.children.length)
     this.game.canvas.dataset.depth = sorted.map(part=>part.id+'/'+part.component).join(' ')
   }
 
   private selectCell(event: MouseEvent) {
-    const p = pick(this.map,[event.clientX,event.clientY],this.game.canvas.getBoundingClientRect(),
-      viewport,anchor,this.center,this.zoom)
+    const pointer = [event.clientX,event.clientY]
+    const rect = this.game.canvas.getBoundingClientRect()
+    const world = worldPointer(pointer,rect,viewport,anchor,this.center,this.zoom)
+    if (world && event instanceof PointerEvent && event.pointerType==='mouse') {
+      const context = this.game.canvas.getContext('2d')!
+      const front = this.frontToBack.find(part=>hits(part,context,world))
+      if (front?.sprite && studyProp(front.sprite) &&
+          (front.sprite!=='lampDesk' || hits(front,context,world,true))) {
+        this.interact(front)
+        return
+      }
+    }
+    const p = pick(this.map,pointer,rect,viewport,anchor,this.center,this.zoom)
     picked.textContent = p ? `选择 (${key(p)},0)` : '未选中地块'
     this.marker.clear()
     if (!p) return
