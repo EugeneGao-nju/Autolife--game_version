@@ -1,39 +1,88 @@
 import assert from 'node:assert/strict'
-import {mkdir} from 'node:fs/promises'
+import {mkdir, mkdtemp, rm} from 'node:fs/promises'
+import {spawn, execFileSync} from 'node:child_process'
+import {once} from 'node:events'
+import {createServer} from 'node:net'
 import {fileURLToPath} from 'node:url'
 import {chromium} from '../../client/node_modules/playwright/index.mjs'
 import data from '../../assets/scene-preview/scenes.json' with {type:'json'}
 import {load,key as cellKey} from '../../client/scene-preview/model.ts'
 
-const base = process.env.PREVIEW_URL ?? 'http://127.0.0.1:4173'
+const root = fileURLToPath(new URL('../../',import.meta.url))
+const python = process.env.PYTHON ?? fileURLToPath(new URL('../../.venv/bin/python',import.meta.url))
+const probe = createServer()
+probe.listen(0, '127.0.0.1')
+await once(probe, 'listening')
+const {port} = probe.address()
+await new Promise(resolve=>probe.close(resolve))
+const base = 'http://127.0.0.1:'+port
 const evidence = new URL('../../.work/scene-preview/',import.meta.url)
 await mkdir(evidence,{recursive:true})
-const browser = await chromium.launch({
-  executablePath:process.env.CHROMIUM ?? '/usr/bin/chromium',
-  args:['--no-sandbox']
-})
-const page = await browser.newPage({viewport:{width:1280,height:800},deviceScaleFactor:1})
-const errors = []
-page.on('pageerror',error=>errors.push(error.message))
-page.on('console',message=>{
-  if (['error','warning'].includes(message.type())) errors.push(message.text())
-})
-page.on('requestfailed',request=>errors.push(request.url()+' '+request.failure()?.errorText))
-page.on('response',response=>{if (response.status()>=400) errors.push(response.url()+' '+response.status())})
+const temporary = await mkdtemp(fileURLToPath(new URL('e2e-',evidence)))
+const database = temporary+'/play.sqlite3'
+let server
+async function startServer() {
+  server = spawn(python,['-B','-m','uvicorn','server.scene_preview:app','--host','127.0.0.1',
+    '--port',String(port),'--log-level','warning'],{
+    cwd:root,env:{...process.env,AUTOLIFE_PLAY_DB:database},stdio:['ignore','ignore','inherit']
+  })
+  for (let attempt=0;attempt<100;attempt++) {
+    if (server.exitCode !== null) throw Error('Playtest backend exited during startup')
+    try {
+      const response = await fetch(base+'/play/state')
+      if (response.ok) return (await response.json()).generation
+    } catch {
+      // Wait for the new process to listen.
+    }
+    await new Promise(resolve=>setTimeout(resolve,50))
+  }
+  throw Error('Playtest backend did not start')
+}
+async function stopServer() {
+  if (!server || server.exitCode !== null || server.signalCode !== null) return
+  const closed = once(server,'exit')
+  server.kill('SIGTERM')
+  await closed
+}
 
-const canvas = page.locator('canvas')
+let browser
+let page
+let canvas
+const errors = []
+async function openPage(scene,x,y,route='/') {
+  page = await browser.newPage({viewport:{width:1280,height:800},deviceScaleFactor:1})
+  page.on('pageerror',error=>errors.push(error.message))
+  page.on('console',message=>{
+    if (message.type()==='warning') errors.push(message.text())
+    // Chromium emits one generic console error per intentional 409/503.
+    if (message.type()==='error' && !/^Failed to load resource:.*(?:409|503)/.test(message.text())) {
+      errors.push(message.text())
+    }
+  })
+  page.on('requestfailed',request=>errors.push(request.url()+' '+request.failure()?.errorText))
+  page.on('response',response=>{
+    if (response.status()>=400 &&
+        !(response.url()===base+'/play/move' && [409,503].includes(response.status()))) {
+      errors.push(response.url()+' '+response.status())
+    }
+  })
+  canvas = page.locator('canvas')
+  await page.goto(base+route)
+  await page.waitForFunction(()=>document.querySelector('#result').textContent==='已读取确认位置')
+  await samePosition(x,y)
+  assert.equal(await canvas.getAttribute('data-scene'),scene)
+}
 const output = id => page.locator('#'+id).textContent()
-const key = k => page.keyboard.press(k)
+const key = async (k,expected='移动成功',status=200) => {
+  const response = page.waitForResponse(r=>r.url()===base+'/play/move')
+  await page.keyboard.press(k)
+  assert.equal((await response).status(),status)
+  await page.waitForFunction(text=>document.querySelector('#result').textContent===text,expected)
+}
 const samePosition = async (x,y) => assert.match(await output('position'),new RegExp(`\\(${x}, ${y}, 0\\)`))
 const screenshot = async name => {
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
   await page.screenshot({path:fileURLToPath(new URL(name+'.png',evidence))})
-}
-async function go(scene,x,y) {
-  await page.goto(base+'/?scene='+scene)
-  await canvas.waitFor()
-  await samePosition(x,y)
-  await canvas.click({position:{x:4,y:4}})
 }
 async function keys(k,n) {
   for (let i=0;i<n;i++) await key(k)
@@ -43,7 +92,7 @@ async function controls(id,value) {
   await page.locator('#'+id).evaluate(el=>el.blur())
 }
 async function assertRejected(direction,x,y,reason) {
-  await key(direction)
+  await key(direction,'移动拒绝 · '+reason,409)
   await samePosition(x,y)
   assert.equal(await output('result'),'移动拒绝 · '+reason)
 }
@@ -58,25 +107,50 @@ async function coat(x,y) {
     return count
   },[x,y])
 }
+const walks = [['ArrowDown','ArrowUp',0,1],['ArrowUp','ArrowDown',0,-1],
+  ['ArrowLeft','ArrowRight',-1,0],['ArrowRight','ArrowLeft',1,0]]
+async function walkTo(x,y) {
+  const config = data.scenes.find(room=>room.id===currentScene)
+  const map = load(config,data.objects)
+  const from = (await output('position')).match(/-?\d+/g).slice(0,3).map(Number)
+  const queue = [[from,[]]]
+  const seen = new Set([cellKey(from)])
+  for (const [at,path] of queue) {
+    if (at[0]===x && at[1]===y) {
+      for (const step of path) await key(step)
+      return
+    }
+    for (const [step,,dx,dy] of walks) {
+      const to = [at[0]+dx,at[1]+dy,0]
+      if (seen.has(cellKey(to)) || map.rejection(at,to)) continue
+      seen.add(cellKey(to))
+      queue.push([to,[...path,step]])
+    }
+  }
+  throw Error('Unreachable test coordinate')
+}
+let currentScene = 'S001'
+function inject(sql) {
+  execFileSync(python,['-B','-c',
+    'import sqlite3,sys; db=sqlite3.connect(sys.argv[1]); db.executescript(sys.argv[2]); db.close()',
+    database,sql])
+}
 try {
-  await go('S001',6,8)
+  const generation = await startServer()
+  browser = await chromium.launch({
+    executablePath:process.env.CHROMIUM ?? '/usr/bin/chromium',args:['--no-sandbox']
+  })
+  await openPage('S001',6,8,'/?scene=S002')
   const studyObjects = await canvas.getAttribute('data-objects')
-  await page.locator('#reset').click()
   await screenshot('S001-study')
-  await go('S001',6,8)
-  await key('ArrowDown')
-  await samePosition(6,9)
-  await assertRejected('ArrowDown',6,9,'场景边界')
-  await screenshot('S001-boundary-cut')
-  await controls('wall','transparent')
-  await assertRejected('ArrowDown',6,9,'场景边界')
-  await screenshot('S001-boundary-transparent')
-  await controls('wall','hidden')
-  await assertRejected('ArrowDown',6,9,'场景边界')
-  await screenshot('S001-boundary-hidden')
-  console.log('PASS A02/A03/A10. Foreground cut, transparent and hidden all preserve the boundary.')
-
-  await go('S001',6,8)
+  await walkTo(5,9)
+  for (const wall of ['cut','transparent','hidden']) {
+    await controls('wall',wall)
+    await assertRejected('ArrowDown',5,9,'场景边界')
+    await screenshot('S001-wall-'+wall)
+  }
+  await controls('wall','cut')
+  await walkTo(6,8)
   await keys('ArrowLeft',4)
   await keys('ArrowUp',4)
   await assertRejected('ArrowUp',2,4,'家具阻挡')
@@ -84,13 +158,13 @@ try {
   await key('ArrowLeft')
   await keys('ArrowUp',3)
   await assertRejected('ArrowUp',1,1,'家具阻挡')
-  await go('S001',6,8)
+  await walkTo(6,8)
   await keys('ArrowRight',2)
   await keys('ArrowUp',5)
   await assertRejected('ArrowUp',8,3,'家具阻挡')
   console.log('PASS A04–A06. Desk, bookshelf and rest furniture reject keyboard moves.')
 
-  await go('S001',6,8)
+  await walkTo(6,8)
   await keys('ArrowLeft',5)
   await keys('ArrowUp',6)
   await keys('ArrowRight',2)
@@ -123,38 +197,54 @@ try {
   await screenshot('S001-camera-picking')
   console.log('PASS A13. Real CSS pointer hits at offset ×2.')
 
-  await go('S002',2,1)
-  const corridorObjects = await canvas.getAttribute('data-objects')
+  await walkTo(6,9)
+  inject(`CREATE TRIGGER fail_write AFTER UPDATE ON preview_player
+    BEGIN SELECT RAISE(ABORT, 'synthetic write fault'); END`)
+  await key('ArrowDown','保存失败 · 已同步确认位置',503)
+  await samePosition(6,9)
+  assert.equal(await canvas.getAttribute('data-scene'),'S001')
+  inject('DROP TRIGGER fail_write')
+  await key('ArrowDown','已通过门')
+  await samePosition(2,1)
   assert.equal(await canvas.getAttribute('data-scene'),'S002')
-  await page.locator('#reset').click()
+  currentScene = 'S002'
+  const corridorObjects = await canvas.getAttribute('data-objects')
   await screenshot('S002-corridor')
-  await go('S002',2,1)
-  await key('ArrowUp')
-  await samePosition(2,0)
-  await assertRejected('ArrowUp',2,0,'场景边界')
-  await keys('ArrowDown',13)
+
+  // The same outward key continues into the corridor, clear of the return threshold.
+  await key('ArrowDown')
+  await samePosition(2,2)
+  await key('ArrowRight')
+  await page.close()
+  await openPage('S002',3,2,'/?scene=S001')
+  await page.close()
+  await stopServer()
+  assert.notEqual(await startServer(), generation)
+  await openPage('S002',3,2)
+
+  await walkTo(2,13)
   await assertRejected('ArrowDown',2,13,'场景边界')
   await screenshot('S002-sealed-end')
-  console.log('PASS A11. Direct URL, near threshold and sealed far end.')
+  await walkTo(2,0)
+  await key('ArrowUp','已通过门')
+  currentScene = 'S001'
+  await samePosition(6,8)
+  assert.equal(await canvas.getAttribute('data-scene'),'S001')
+  assert.equal(await canvas.getAttribute('data-objects'),studyObjects)
+  await key('ArrowUp')
+  await samePosition(6,7)
+  await page.close()
+  await openPage('S001',6,7)
+  console.log('PASS. Chromium crossed both doors, rejected wall and write faults, and reopened both positions across browser and backend restarts.')
 
-  for (let i=0;i<3;i++) {
-    await controls('scene','S001')
-    await samePosition(6,8)
-    assert.equal(await canvas.getAttribute('data-objects'),studyObjects)
-    await key('ArrowDown')
-    await samePosition(6,9)
-    await page.locator('#reset').click()
-    await samePosition(6,8)
-    assert.equal(await canvas.getAttribute('data-objects'),studyObjects)
-    await controls('scene','S002')
-    await samePosition(2,1)
-    assert.equal(await canvas.getAttribute('data-objects'),corridorObjects)
-    assert.equal(await canvas.count(),1)
-  }
-  const walks = [['ArrowDown','ArrowUp',0,1],['ArrowUp','ArrowDown',0,-1],
-    ['ArrowLeft','ArrowRight',-1,0],['ArrowRight','ArrowLeft',1,0]]
   for (const config of data.scenes) {
-    await go(config.id,...config.spawn)
+    if (config.id==='S002') {
+      await walkTo(6,9)
+      await key('ArrowDown','已通过门')
+      currentScene = 'S002'
+      assert.equal(await canvas.getAttribute('data-objects'),corridorObjects)
+    }
+    await walkTo(...config.spawn)
     const map = load(config,data.objects)
     const visited = new Set()
     async function visit(at) {
@@ -172,8 +262,11 @@ try {
     assert.equal(visited.size,config.width*config.height-map.occupied.size)
     console.log(`Rendered ${config.id} at all ${visited.size} reachable cells.`)
   }
+  assert.equal(await canvas.count(),1)
   assert.deepEqual(errors,[])
-  console.log(`PASS A14/A15. ${await browser.version()}, 1280×800 DPR 1, object counts ${studyObjects}/${corridorObjects}, zero console or resource errors.`)
+  console.log(`PASS. ${await browser.version()}, 1280×800 DPR 1, object counts ${studyObjects}/${corridorObjects}.`)
 } finally {
-  await browser.close()
+  await browser?.close()
+  await stopServer()
+  await rm(temporary,{recursive:true,force:true})
 }

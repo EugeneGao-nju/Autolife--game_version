@@ -38,9 +38,12 @@ def sqlite_code(error):
 
 
 @contextmanager
-def transaction():
-    db = sqlite3.connect(DB)
+def transaction(database=None, *, timeout=5, uri=False, full_sync=False):
+    db = sqlite3.connect(DB if database is None else database, timeout=timeout, uri=uri)
     try:
+        if full_sync:
+            db.execute("PRAGMA synchronous=FULL")
+            db.execute("PRAGMA foreign_keys=ON")
         with db:
             db.execute("BEGIN IMMEDIATE")
             yield db

@@ -1,12 +1,12 @@
 import Phaser from 'phaser'
 import data from '../../assets/scene-preview/scenes.json'
-import {key,load,pick,project,start,type Point} from './model.ts'
+import {key,load,pick,project,type Point} from './model.ts'
 import {order} from './depth.ts'
 import {actorPart,furniturePart,paintFloor,wallPart,type DrawPart} from './art.ts'
 
 const viewport = [1000,520]
 const anchor = viewport.map(n=>n/2)
-const sceneSelect = document.querySelector<HTMLSelectElement>('#scene')!
+const refreshButton = document.querySelector<HTMLButtonElement>('#refresh')!
 const wallSelect = document.querySelector<HTMLSelectElement>('#wall')!
 const cameraSelect = document.querySelector<HTMLSelectElement>('#camera')!
 const title = document.querySelector('#title')!
@@ -14,9 +14,20 @@ const position = document.querySelector('#position')!
 const picked = document.querySelector('#picked')!
 const result = document.querySelector('#result')!
 const maps = data.scenes.map(config=>load(config,data.objects))
-const requested = new URL(location.href).searchParams.get('scene')
-for (const {config} of maps) sceneSelect.add(new Option(config.id+' · '+config.title,config.id))
-sceneSelect.value = maps.find(m=>m.config.id===requested)?.config.id ?? maps[0].config.id
+interface Snapshot {
+  scene: string
+  position: Point
+  facing: string
+  generation: string
+  revision: number
+  writable: boolean
+}
+
+async function readState(): Promise<Snapshot> {
+  const response = await fetch('/play/state', {cache:'no-store', signal:AbortSignal.timeout(5000)})
+  if (!response.ok) throw Error('无法读取试玩存档')
+  return response.json()
+}
 
 const keys: Record<string,Point> = {
   ArrowUp:[0,-1], w:[0,-1], ArrowDown:[0,1], s:[0,1],
@@ -24,7 +35,9 @@ const keys: Record<string,Point> = {
 }
 class Preview extends Phaser.Scene {
   private map = maps[0]
-  private state = start(this.map)
+  private state?: Snapshot
+  private pending = false
+  private needsRefresh = true
   private staticParts: DrawPart[] = []
   private actor!: Phaser.GameObjects.Graphics
   private marker!: Phaser.GameObjects.Graphics
@@ -33,44 +46,96 @@ class Preview extends Phaser.Scene {
   private zoom = 1
 
   create() {
-    this.loadSelected()
     this.game.canvas.tabIndex = 0
-    const reload = () => {
-      this.loadSelected()
+    refreshButton.addEventListener('click',()=>{
       this.game.canvas.focus({preventScroll:true})
-    }
-    sceneSelect.addEventListener('change',reload)
-    document.querySelector('#reset')!.addEventListener('click',reload)
-    wallSelect.addEventListener('change',()=>this.drawActor())
-    cameraSelect.addEventListener('change',()=>this.applyCamera())
-    this.game.canvas.addEventListener('click',event=>this.selectCell(event))
+      void this.refresh()
+    })
+    wallSelect.addEventListener('change',()=>{ if (this.state) this.drawActor() })
+    cameraSelect.addEventListener('change',()=>{ if (this.state) this.applyCamera() })
+    this.game.canvas.addEventListener('click',event=>{ if (this.state) this.selectCell(event) })
     window.addEventListener('keydown',event=>{
       if (event.target instanceof HTMLElement && event.target.closest('button,select,input')) return
       const delta = keys[event.key.length===1 ? event.key.toLowerCase() : event.key]
       if (!delta) return
       event.preventDefault()
-      const [x,y] = this.state.position
-      const reason = this.state.step([x+delta[0],y+delta[1],0])
-      result.textContent = reason ? '移动拒绝 · '+reason : '移动成功'
-      if (!reason) this.drawActor()
+      if (!event.repeat) void this.move(delta)
     })
+    void this.refresh()
   }
 
-  private loadSelected() {
+  private async refresh() {
+    if (this.pending) return
+    this.pending = true
+    try {
+      const snapshot = await readState()
+      this.render(snapshot)
+      result.textContent = snapshot.writable ? '已读取确认位置' : '试玩存档不可用 · 只读起点'
+    } catch {
+      this.needsRefresh = true
+      result.textContent = '无法读取试玩存档 · 请重新同步'
+    } finally {
+      this.pending = false
+    }
+  }
+
+  private async move([dx,dy]: Point) {
+    const previous = this.state
+    if (!previous?.writable || this.pending || this.needsRefresh) return
+    this.pending = true
+    result.textContent = '正在保存'
+    try {
+      let reason = ''
+      try {
+        const response = await fetch('/play/move', {
+          method:'POST', headers:{'Content-Type':'application/json'}, signal:AbortSignal.timeout(5000),
+          body:JSON.stringify({dx,dy,generation:previous.generation,revision:previous.revision})
+        })
+        if (response.ok) {
+          const snapshot: Snapshot = await response.json()
+          this.render(snapshot)
+          result.textContent = snapshot.scene === previous.scene ? '移动成功' : '已通过门'
+          return
+        }
+        const failure = await response.json()
+        if (response.status === 409 && ['场景边界','家具阻挡'].includes(failure.detail)) {
+          result.textContent = '移动拒绝 · '+failure.detail
+          return
+        }
+        if (response.status === 503 && failure.detail === '保存失败') reason = '保存失败 · '
+      } catch {
+        // A lost response can still represent a committed move. Read before accepting more input.
+      }
+      try {
+        this.render(await readState())
+        result.textContent = reason+'已同步确认位置'
+      } catch {
+        this.needsRefresh = true
+        result.textContent = reason+'无法确认位置 · 请重新同步'
+      }
+    } finally {
+      this.pending = false
+    }
+  }
+
+  private render(snapshot: Snapshot) {
+    const sceneChanged = this.state?.scene !== snapshot.scene
+    this.state = snapshot
+    this.needsRefresh = false
+    if (sceneChanged) this.loadScene(snapshot.scene)
+    this.drawActor()
+  }
+
+  private loadScene(scene: string) {
     this.children.removeAll(true)
-    this.map = maps.find(m=>m.config.id===sceneSelect.value)!
-    this.state = start(this.map)
+    this.map = maps.find(m=>m.config.id===scene)!
     const {config} = this.map
-    const url = new URL(location.href)
-    url.searchParams.set('scene',config.id)
-    history.replaceState(null,'',url)
     title.textContent = config.id+' · '+config.title
-    result.textContent = '合成状态已重置'
     picked.textContent = ''
     wallSelect.value = 'cut'
     cameraSelect.value = 'default'
     this.game.canvas.dataset.scene = config.id
-    this.game.canvas.setAttribute('aria-label',config.title+'等距预览')
+    this.game.canvas.setAttribute('aria-label',config.title+'等距试玩')
     paintFloor(this.add.graphics().setDepth(-3),this.map,data.palette)
     this.marker = this.add.graphics().setDepth(-2)
     this.shadow = this.add.graphics().setDepth(-1)
@@ -78,7 +143,6 @@ class Preview extends Phaser.Scene {
     this.staticParts.push(...this.map.parts.map(part=>furniturePart(this.add.graphics(),part,data.palette)))
     this.actor = this.add.graphics()
     this.applyCamera()
-    this.drawActor()
   }
 
   private applyCamera() {
@@ -90,10 +154,10 @@ class Preview extends Phaser.Scene {
   }
 
   private drawActor() {
-    const at = this.state.position
-    position.textContent = `位置 (${at.join(', ')}) · ${this.state.facing}`
+    const {position:at,facing} = this.state!
+    position.textContent = `位置 (${at.join(', ')}) · ${facing}`
     this.actor.clear()
-    const actor = actorPart(this.actor,at,this.state.facing,data.palette)
+    const actor = actorPart(this.actor,at,facing,data.palette)
     const [x,y] = project(at)
     this.shadow.clear().fillStyle(0x101013,.5).fillEllipse(x,y,21,9)
     const sorted = order([...this.staticParts,actor],`${this.map.config.id} 45° procedural-v1`)
