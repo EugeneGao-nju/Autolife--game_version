@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Autolife · 场景开发预览</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <p class="brand">AUTOLIFE / 场景开发预览</p>
+        <h1 id="title"></h1>
+      </div>
+      <div class="controls">
+        <label>场景 <select id="scene"></select></label>
+        <button id="reset" type="button">重新加载</button>
+      </div>
+    </header>
+    <section aria-label="等距场景">
+      <div id="view"></div>
+      <div class="toolbar">
+        <label>前墙
+          <select id="wall">
+            <option value="cut">剖面</option>
+            <option value="transparent">半透明</option>
+            <option value="hidden">隐藏</option>
+          </select>
+        </label>
+        <label>镜头
+          <select id="camera">
+            <option value="default">全景 ×1</option>
+            <option value="zoom">偏移 ×2</option>
+          </select>
+        </label>
+        <output id="position"></output>
+        <output id="picked"></output>
+        <output id="result" aria-live="polite"></output>
+      </div>
+    </section>
+    <footer>
+      <p>方向键 / WASD 移动 · 点击地面检视格坐标</p>
+      <p>切换预览会重置合成状态，门槛不触发跨场景通行。</p>
+    </footer>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

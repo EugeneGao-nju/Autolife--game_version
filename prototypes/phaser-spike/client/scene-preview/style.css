@@ -1,0 +1,29 @@
+:root {
+  color-scheme: dark;
+  background: #17191c;
+  color: #e2d8c6;
+  font: 14px/1.5 system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { width: min(1056px, 100% - 40px); margin: 34px auto; }
+header, footer, .toolbar, .controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+header { margin-bottom: 20px; }
+.brand { color: #b6a07b; letter-spacing: .12em; margin: 0 0 5px; }
+h1 { margin: 0; font: 600 32px/1.25 Georgia, serif; }
+section { border: 1px solid #49433a; background: #111317; }
+#view { width: 100%; aspect-ratio: 1000 / 520; }
+canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.toolbar { padding: 10px 14px; border-top: 1px solid #49433a; justify-content: flex-start; }
+select, button { margin-left: 5px; padding: 6px 9px; color: inherit; background: #23252a; border: 1px solid #645746; font: inherit; }
+select:focus-visible, button:focus-visible { outline: 2px solid #e1b66d; }
+output { color: #cabb9f; font-variant-numeric: tabular-nums; }
+#result { color: #e1b66d; }
+footer { color: #ada496; }
+footer p { margin: 12px 0 0; }
