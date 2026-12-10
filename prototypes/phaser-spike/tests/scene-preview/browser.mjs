@@ -107,10 +107,11 @@ async function coat(x,y) {
     return count
   },[x,y])
 }
+let registry = data.scenes
 const walks = [['ArrowDown','ArrowUp',0,1],['ArrowUp','ArrowDown',0,-1],
   ['ArrowLeft','ArrowRight',-1,0],['ArrowRight','ArrowLeft',1,0]]
 async function walkTo(x,y) {
-  const config = data.scenes.find(room=>room.id===currentScene)
+  const config = registry.find(room=>room.id===currentScene)
   const map = load(config,data.objects)
   const from = (await output('position')).match(/-?\d+/g).slice(0,3).map(Number)
   const queue = [[from,[]]]
@@ -205,6 +206,49 @@ async function verifyProps() {
   await openPage('S001',6,8)
   assert.deepEqual(await lampPixel(),lit)
   console.log('PASS. Mouse and E share prop reach. Modal restores focus without movement. Lamp pixels change, and only position persists.')
+}
+
+const arrow = {'+X':'ArrowRight','-X':'ArrowLeft','+Y':'ArrowDown','-Y':'ArrowUp'}
+async function crossTo(target) {
+  const room = registry.find(room=>room.id===currentScene)
+  const door = room.portals.find(portal=>portal.target===target)
+  await walkTo(...door.threshold)
+  await key(arrow[door.outward],'已通过门')
+  currentScene = target
+  const paired = registry.find(room=>room.id===target).portals.find(portal=>portal.target===room.id)
+  assert.equal(await canvas.getAttribute('data-scene'),target)
+  await samePosition(...paired.landing)
+  return paired.landing
+}
+
+async function verifyWorld() {
+  registry = (await (await fetch(base+'/play/maps')).json()).scenes
+  assert.equal(registry.length,19)
+  const route = ['S002','S003','S007','S010','S011','S010','S015','S016','S018','S019']
+  let landing
+  for (const scene of route) {
+    landing = await crossTo(scene)
+    await screenshot(scene+'-world')
+  }
+  const ruin = registry.find(room=>room.id==='S019')
+  const [x,y] = ruin.reserved[0].at
+  await walkTo(x,y)
+  const outward = x===0 ? 'ArrowLeft' : x===ruin.width-1 ? 'ArrowRight'
+    : y===0 ? 'ArrowUp' : 'ArrowDown'
+  await assertRejected(outward,x,y,'场景边界')
+  assert.match(await output('exits'),/遗迹地下.*封闭/)
+  await screenshot('S019-sealed')
+  await walkTo(...landing)
+  const before = (await (await fetch(base+'/play/state')).json()).generation
+  await page.close()
+  await stopServer()
+  assert.notEqual(await startServer(),before)
+  await openPage('S019',...landing.slice(0,2))
+  const home = ['S018','S016','S015','S010','S007','S003','S002','S001']
+  for (const scene of home) await crossTo(scene)
+  await samePosition(6,8)
+  await screenshot('S001-world-return')
+  console.log('PASS. Chromium walked from S001 through the settlement and forest to S019, rejected the sealed exit, restored S019 after restart, and returned to S001.')
 }
 
 function inject(sql) {
@@ -328,6 +372,8 @@ try {
   await page.close()
   await openPage('S001',6,7)
   console.log('PASS. Chromium crossed both doors, rejected wall and write faults, and reopened both positions across browser and backend restarts.')
+
+  await verifyWorld()
 
   for (const config of data.scenes) {
     if (config.id==='S002') {

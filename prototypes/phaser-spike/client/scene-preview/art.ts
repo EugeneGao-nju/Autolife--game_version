@@ -53,11 +53,28 @@ export interface DrawPart extends Component {
   sprite?: string
 }
 
+const outdoorPaving: Record<string,string[]> = {
+  S007:['#5c5e4e','#616352','#565a4c','#666756','#777964','#474b40'],
+  S012:['#555e5c','#596360','#515956','#606966','#737c76','#424c4b'],
+}
+const isOutdoor = ({id,floor}: MapPreview['config']) =>
+  id in outdoorPaving || ['grass','path','forest','ruin'].includes(floor)
+
 export function paintFloor(g: Ink,map: MapPreview,p: Palette) {
   const {config:c} = map
-  const rug = new Set(c.rug.map(key))
+  const rugs = (c.decor ?? []).filter(item=>item.kind==='rug').map(item=>item.at)
+  const rug = new Set([...(c.rug ?? []),...rugs].map(key))
+  const accents = new Map((c.decor ?? []).map(item=>[key(item.at),item.kind]))
+  const reserved = new Set(c.reserved?.map(item=>key(item.at)))
   const wood = c.floor==='wood'
-  const tones = wood
+  const natural: Record<string,string[]> = {
+    grass:['#474d3b','#4d5340','#444b39','#505440','#68664b','#353d32'],
+    path:['#585247','#62594a','#554f46','#5f584a','#756957','#464337'],
+    forest:['#3a443c','#414b40','#3b463f','#454b3f','#58624c','#313a34'],
+    ruin:['#50534d','#525852','#484f4c','#4c514c','#6f7161','#353e39'],
+  }
+  const ground = outdoorPaving[c.id] ?? natural[c.floor]
+  const tones = ground ? ground.slice(0,4) : wood
     ? ['#5a4334','#604737','#654b3a','#584236']
     : ['#505862','#555d67','#4b535e','#535963']
   for (let y=0;y<c.height;y++) for (let x=0;x<c.width;x++) {
@@ -67,7 +84,16 @@ export function paintFloor(g: Ink,map: MapPreview,p: Palette) {
     const tile = (u: number,v: number): Point => [sx+32*(u-v),sy+16*(u+v-1)]
     const seed = (x*29+y*17+x*y*3)%23
     ink(g,diamond(center,32,16),tones[seed%tones.length])
-    if (wood) {
+    if (ground) {
+      for (let i=0;i<12;i++) {
+        const u = ((seed*3+i*11)%19)/24+.07
+        const v = ((seed+i*7)%19)/24+.07
+        const [px,py] = tile(u,v)
+        box(g,Math.round(px),Math.round(py),2+i%2,1+i%3,ground[4+i%2])
+      }
+      seam(g,tile(0,1),tile(1,1),ground[5])
+      seam(g,tile(1,0),tile(1,1),ground[5])
+    } else if (wood) {
       for (const v of [.25,.5,.75]) {
         seam(g,tile(0,v),tile(1,v),'#3f3029')
         seam(g,tile(.04,v+.045),tile(.96,v+.045),'#775942')
@@ -88,10 +114,12 @@ export function paintFloor(g: Ink,map: MapPreview,p: Palette) {
         box(g,Math.round(px),Math.round(py),2+i%2,1,i%2 ? '#626973' : '#454d56')
       }
     }
-    seam(g,tile(0,0),tile(1,0),wood ? '#785942' : '#6c747b')
-    seam(g,tile(0,0),tile(0,1),wood ? '#71533d' : '#656d77')
-    seam(g,tile(0,1),tile(1,1),wood ? '#3f3028' : '#383e46')
-    seam(g,tile(1,0),tile(1,1),wood ? '#3f3028' : '#383e46')
+    if (!ground) {
+      seam(g,tile(0,0),tile(1,0),wood ? '#785942' : '#6c747b')
+      seam(g,tile(0,0),tile(0,1),wood ? '#71533d' : '#656d77')
+      seam(g,tile(0,1),tile(1,1),wood ? '#3f3028' : '#383e46')
+      seam(g,tile(1,0),tile(1,1),wood ? '#3f3028' : '#383e46')
+    }
     if (rug.has(key([x,y]))) {
       const [a,b,d,e] = diamond(center,32,16)
       ink(g,[a,b,d,e], '#5a3c43')
@@ -111,7 +139,30 @@ export function paintFloor(g: Ink,map: MapPreview,p: Palette) {
       ink(g,diamond(center,7,3),'#ab7d57')
       box(g,sx-1,sy-1,2,2,'#d0a576')
     }
-    if (key([x,y])===key(c.threshold)) {
+    const id = key([x,y])
+    const accent = accents.get(id)
+    if (accent==='grass') {
+      for (const [dx,dy] of [[-10,0],[2,-5],[9,4]]) {
+        seam(g,[sx+dx,sy+dy],[sx+dx-2,sy+dy-5],'#868962')
+        seam(g,[sx+dx,sy+dy],[sx+dx+3,sy+dy-4],'#646d51')
+      }
+    }
+    if (accent==='gravel') {
+      for (const [dx,dy] of [[-13,-1],[-4,4],[5,-5],[12,2]]) {
+        ink(g,diamond([sx+dx,sy+dy],4,2),'#858177')
+      }
+    }
+    if (accent==='light') {
+      ink(g,diamond(center,24,11),'#c2a56b',.26)
+      ink(g,diamond(center,12,6),'#d7ad67',.36)
+      box(g,sx-2,sy-4,4,5,p.warm)
+    }
+    if (reserved.has(id)) {
+      ink(g,diamond(center,24,11),'#37373b')
+      seam(g,[sx-8,sy-3],[sx+8,sy+3],p.gold)
+      seam(g,[sx-8,sy+3],[sx+8,sy-3],p.gold)
+    }
+    if (map.thresholds.has(id)) {
       ink(g,diamond(center,31,15),'#333940')
       ink(g,diamond([sx,sy-1],28,13),'#737982')
       ink(g,diamond([sx,sy-1],24,10),'#4b5159')
@@ -127,7 +178,8 @@ export function wallPart(g: Ink,edge: MapPreview['edges'][number],map: MapPrevie
   const {points,support,front,door} = edge
   const [a,b] = points.map(vertex)
   const [x,y] = [(a[0]+b[0])/2,(a[1]+b[1])/2]
-  const height = front ? size.cut : size.height
+  const openAir = isOutdoor(map.config)
+  const height = openAir ? (front ? 5 : door ? 16 : 10) : front ? size.cut : size.height
   const inward = Math.sign(b[0]-a[0])*(front ? -1 : 1)
   const capX = -2*size.cap*inward
   const capY = front ? -size.cap : size.cap
@@ -146,7 +198,7 @@ export function wallPart(g: Ink,edge: MapPreview['edges'][number],map: MapPrevie
     seam(g,along(0,-3),along(.125,-3),'#a28155')
     seam(g,along(.875,-3),along(1,-3),'#a28155')
     seam(g,a,b,p.gold)
-    if (!front) {
+    if (!front && !openAir) {
       const arch = [along(0,-29),along(.125,-39),along(.25,-48),along(.5,-55),
         along(.75,-48),along(.875,-39),along(1,-29)]
       ink(g,[top(a),top(b),...arch.reverse()],p.stone)
@@ -178,12 +230,12 @@ export function wallPart(g: Ink,edge: MapPreview['edges'][number],map: MapPrevie
       seam(g,along(0,6-height),along(1,6-height),'#343a42')
     }
     const edgeId = edgeKey(points)
-    if (!front && map.config.reliefs.some(e=>edgeKey(e)===edgeId)) {
+    if (!front && map.config.reliefs?.some(e=>edgeKey(e)===edgeId)) {
       ink(g,diamond([x,y-34],9,14),'#4a4b4d')
       ink(g,diamond([x,y-34],6,10),'#37393e')
       ink(g,diamond([x,y-34],2,5),p.gold)
     }
-    if (!front && map.config.wallLamps.some(e=>edgeKey(e)===edgeId)) {
+    if (!front && map.config.wallLamps?.some(e=>edgeKey(e)===edgeId)) {
       ink(g,diamond([x,y-35],12,16),'#a18c61',.11)
       ink(g,diamond([x,y-35],8,12),'#b29762',.17)
       box(g,x-1,y-32,2,12,'#131517')
@@ -223,6 +275,29 @@ export function furniturePart(scene: Phaser.Scene,part: MapPreview['parts'][numb
       ink(g,diamond([x,y-18],8,4),'#59505b')
     }
     return {...part,model:g,support:[part.at],bounds:[x-31,y-34,x+31,y+9]}
+  }
+
+  if (['wood','stone','plant','pillar'].includes(part.sprite)) {
+    const g = scene.add.graphics()
+    hitPaths.set(g,[])
+    const [top,front,side] = part.sprite==='wood' ? ['#70533c','#46352b','#372a24']
+      : part.sprite==='plant' ? ['#68734e','#424e38','#353d2f']
+      : ['#797b74','#4e5354','#3b4144']
+    const tall = part.sprite==='pillar' || part.sprite==='plant'
+    slab(g,x,y-7,19,9,6,[front,side,'#25292b'])
+    if (part.sprite==='plant') {
+      box(g,x-3,y-26,6,20,'#46382b')
+      for (const [dx,dy] of [[-8,-22],[7,-21],[0,-34]]) {
+        slab(g,x+dx,y+dy,13,8,7,[top,front,side])
+        ink(g,diamond([x+dx-1,y+dy-1],5,3),'#838464')
+      }
+    } else {
+      const lift = tall ? 40 : 18
+      slab(g,x,y-lift,tall ? 12 : 17,tall ? 6 : 8,lift-6,[top,front,side])
+      if (tall) slab(g,x,y-lift-4,16,8,5,[top,front,side])
+      seam(g,[x-8,y-lift+2],[x,y-lift+6],part.sprite==='wood' ? p.gold : '#929083')
+    }
+    return {...part,model:g,support:[part.at],bounds:[x-23,y-(tall ? 53 : 28),x+23,y+5]}
   }
 
   const isShelf = part.sprite==='books'

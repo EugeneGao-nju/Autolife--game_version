@@ -1,11 +1,9 @@
-"""Isolated authority for the synthetic S001/S002 playtest."""
+"""Isolated authority for the synthetic initial-world playtest."""
 import fcntl
-import json
 import logging
 import os
 import sqlite3
 from contextlib import asynccontextmanager, closing
-from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
@@ -14,74 +12,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 
 from .main import ROOT, transaction
+from .preview_maps import DIRECTIONS, load_maps
 
 WORK = ROOT / ".work/scene-preview"
 APPLICATION_ID = 0x41554C50
 VERSION = 1
-DIRECTIONS = {(1, 0): "+X", (-1, 0): "-X", (0, 1): "+Y", (0, -1): "-Y"}
 LOGGER = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class Room:
-    width: int
-    height: int
-    blocked: frozenset
-    threshold: tuple[int, int]
-    outward: tuple[int, int]
-    target: str
-    arrival: tuple[int, int]
-    spawn: tuple[int, int]
-    facing: str
-
-    def walkable(self, x, y):
-        return 0 <= x < self.width and 0 <= y < self.height and (x, y) not in self.blocked
-
-
-def xy(point):
-    x, y, z = point
-    if z != 0 or type(x) is not int or type(y) is not int:
-        raise ValueError("Expected an integer floor coordinate")
-    return x, y
-
-
-def load_rooms():
-    fixture = json.loads((ROOT / "assets/scene-preview/scenes.json").read_text())
-    rooms = {}
-    for scene in fixture["scenes"]:
-        w, h = scene["width"], scene["height"]
-        x, y = xy(scene["threshold"])
-        boundary = {
-            (1, 0): [(x + 1, y), (x + 1, y + 1)],
-            (-1, 0): [(x, y), (x, y + 1)],
-            (0, 1): [(x, y + 1), (x + 1, y + 1)],
-            (0, -1): [(x, y), (x + 1, y)],
-        }
-        door = sorted(map(tuple, scene["door"]))
-        outward, = (delta for delta, edge in boundary.items() if door == edge)
-        blocked = set()
-        for item in scene["furniture"]:
-            if item["rotation"] != 0:
-                raise ValueError("Unsupported playtest furniture rotation")
-            ax, ay = item["anchor"]
-            blocked.update((ax + dx, ay + dy) for dx, dy in fixture["objects"][item["object"]]["blocked"])
-        arrival = scene["futureArrival"]
-        room = Room(w, h, frozenset(blocked), (x, y), outward, arrival["scene"],
-                    xy(arrival["position"]), xy(scene["spawn"]), scene["facing"])
-        dx, dy = outward
-        if not room.walkable(x, y) or (0 <= x + dx < w and 0 <= y + dy < h):
-            raise ValueError("Invalid playtest door")
-        rooms[scene["id"]] = room
-    if set(rooms) != {"S001", "S002"}:
-        raise ValueError("Expected the two playtest rooms")
-    for scene, room in rooms.items():
-        target = rooms[room.target]
-        if (room.target == scene or target.target != scene
-                or not target.walkable(*room.arrival) or room.arrival == target.threshold
-                or not room.walkable(*room.spawn) or room.spawn == room.threshold
-                or room.facing not in DIRECTIONS.values()):
-            raise ValueError("Invalid playtest portal or spawn")
-    return rooms
 
 
 class Move(BaseModel):
@@ -98,7 +34,7 @@ def open_read(path):
 
 def create_app(database: Path, static: Path | None = None):
     database = database.resolve()
-    rooms = load_rooms()
+    rooms, maps = load_maps(ROOT / "assets/scene-preview")
     initial = ("S001", *rooms["S001"].spawn, rooms["S001"].facing, 0)
 
     def read(db):
@@ -150,6 +86,11 @@ def create_app(database: Path, static: Path | None = None):
         return dict(scene=scene, position=[x, y, 0], facing=facing, revision=revision,
                     generation=app.state.generation, writable=app.state.writable)
 
+    @app.get("/play/maps")
+    def map_registry(response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        return {"scenes": maps}
+
     @app.get("/play/state")
     def state(response: Response):
         response.headers["Cache-Control"] = "no-store"
@@ -176,9 +117,9 @@ def create_app(database: Path, static: Path | None = None):
                 room = rooms[scene]
                 nx, ny = x + action.dx, y + action.dy
                 facing = DIRECTIONS[delta]
-                if (x, y) == room.threshold and delta == room.outward:
-                    scene, (nx, ny) = room.target, room.arrival
-                    facing = rooms[scene].facing
+                exit_to = room.exits.get(((x, y), delta))
+                if exit_to:
+                    scene, (nx, ny), facing = exit_to
                 elif not (0 <= nx < room.width and 0 <= ny < room.height):
                     raise HTTPException(409, "场景边界")
                 elif not room.walkable(nx, ny):

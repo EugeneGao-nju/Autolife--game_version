@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import data from '../../assets/scene-preview/scenes.json'
-import {key,load,pick,project,studyProp,worldPointer,type Point,type StudyProp} from './model.ts'
+import {key,load,pick,project,studyProp,worldPointer,type Config,type MapPreview,type Point,type StudyProp} from './model.ts'
 import {order} from './depth.ts'
 import {actorPart,furniturePart,furnitureTextures,hits,paintFloor,wallPart,type DrawPart} from './art.ts'
 
@@ -18,7 +18,8 @@ const feedback = document.querySelector('#interaction-result')!
 const shelf = document.querySelector<HTMLDialogElement>('#shelf')!
 const closeShelf = document.querySelector<HTMLButtonElement>('#close-shelf')!
 const propNames: Record<StudyProp,string> = {shelf:'查看书架',lamp:'切换台灯（临时灯效）'}
-const maps = data.scenes.map(config=>load(config,data.objects))
+const exits = document.querySelector('#exits')!
+const arrows = {'+X':'→','-X':'←','+Y':'↓','-Y':'↑'}
 interface Snapshot {
   scene: string
   position: Point
@@ -39,7 +40,8 @@ const keys: Record<string,Point> = {
   ArrowLeft:[-1,0], a:[-1,0], ArrowRight:[1,0], d:[1,0]
 }
 class Preview extends Phaser.Scene {
-  private map = maps[0]
+  private maps = new Map<string,MapPreview>()
+  private map!: MapPreview
   private state?: Snapshot
   private pending = false
   private needsRefresh = true
@@ -90,6 +92,12 @@ class Preview extends Phaser.Scene {
     if (this.pending) return
     this.pending = true
     try {
+      if (!this.maps.size) {
+        const response = await fetch('/play/maps', {cache:'no-store', signal:AbortSignal.timeout(5000)})
+        if (!response.ok) throw Error('无法读取场景')
+        const {scenes}: {scenes: Config[]} = await response.json()
+        this.maps = new Map(scenes.map(config=>[config.id,load(config,data.objects)]))
+      }
       const snapshot = await readState()
       this.render(snapshot)
       result.textContent = snapshot.writable ? '已读取确认位置' : '试玩存档不可用 · 只读起点'
@@ -142,9 +150,10 @@ class Preview extends Phaser.Scene {
 
   private render(snapshot: Snapshot) {
     const sceneChanged = this.state?.scene !== snapshot.scene
+    if (sceneChanged) this.loadScene(snapshot.scene)
     this.state = snapshot
     this.needsRefresh = false
-    if (sceneChanged) this.loadScene(snapshot.scene)
+    if (sceneChanged && !this.map.config.door) this.applyCamera()
     feedback.textContent = ''
     this.drawActor()
     this.updateHint()
@@ -187,11 +196,25 @@ class Preview extends Phaser.Scene {
   }
 
   private loadScene(scene: string) {
+    const map = this.maps.get(scene)
+    if (!map) throw Error('未登记场景')
     this.children.removeAll(true)
-    this.map = maps.find(m=>m.config.id===scene)!
+    this.map = map
     const {config} = this.map
     title.textContent = config.id+' · '+config.title
     picked.textContent = ''
+    exits.replaceChildren()
+    for (const portal of config.portals ?? []) {
+      const line = document.createElement('li')
+      line.textContent = `${this.maps.get(portal.target)?.config.title ?? portal.target} · (${portal.threshold.slice(0,2).join(', ')}) ${arrows[portal.outward]}`
+      exits.append(line)
+    }
+    for (const marker of config.reserved ?? []) {
+      const line = document.createElement('li')
+      line.textContent = `${marker.label} · 封闭`
+      line.className = 'sealed'
+      exits.append(line)
+    }
     wallSelect.value = 'cut'
     cameraSelect.value = 'default'
     this.game.canvas.dataset.scene = config.id
@@ -208,13 +231,18 @@ class Preview extends Phaser.Scene {
   private applyCamera() {
     const {width,height} = this.map.config
     const [x,y] = project([(width-1)/2,(height-1)/2])
-    this.zoom = cameraSelect.value==='zoom' ? 2 : 1
-    this.center = this.zoom===2 ? [x+24,y+18] : [x,y-28]
+    const expanded = !this.map.config.door
+    const fit = expanded ? Math.min(1, 900/(32*(width+height)), 445/(16*(width+height)+64)) : 1
+    this.zoom = cameraSelect.value==='zoom' ? 2 : fit
+    this.center = this.zoom===2
+      ? expanded && this.state ? project(this.state.position) : [x+24,y+18]
+      : [x,y-28]
     this.cameras.main.setZoom(this.zoom).centerOn(this.center[0],this.center[1])
   }
 
   private drawActor() {
     const {position:at,facing} = this.state!
+    if (!this.map.config.door && this.zoom===2) this.applyCamera()
     position.textContent = `位置 (${at.join(', ')}) · ${facing}`
     this.actor.clear()
     const actor = actorPart(this.actor,at,facing,data.palette)

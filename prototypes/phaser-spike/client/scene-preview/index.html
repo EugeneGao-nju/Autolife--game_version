@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Autolife · 双场景试玩</title>
+  <title>Autolife · 首期世界试玩</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./style.css">
 </head>
@@ -11,7 +11,7 @@
   <main>
     <header>
       <div>
-        <p class="brand">AUTOLIFE / 双场景试玩</p>
+        <p class="brand">AUTOLIFE / 首期世界试玩</p>
         <h1 id="title">正在读取试玩存档</h1>
       </div>
       <div class="controls">
@@ -30,8 +30,8 @@
         </label>
         <label>镜头
           <select id="camera">
-            <option value="default">全景 ×1</option>
-            <option value="zoom">偏移 ×2</option>
+            <option value="default">全景</option>
+            <option value="zoom">放大 ×2</option>
           </select>
         </label>
         <output id="position"></output>
@@ -40,6 +40,7 @@
         <output id="interaction"></output>
         <output id="interaction-result" aria-live="polite"></output>
       </div>
+      <ul id="exits" aria-label="场景出入口"></ul>
     </section>
     <footer>
       <p>方向键 / WASD 移动 · 靠近书架或台灯后按 E 或点击物件</p>
