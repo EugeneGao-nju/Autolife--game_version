@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import data from '../../assets/scene-preview/scenes.json'
 import {key,load,pick,project,studyProp,worldPointer,type Point,type StudyProp} from './model.ts'
 import {order} from './depth.ts'
-import {actorPart,furniturePart,hits,paintFloor,wallPart,type DrawPart} from './art.ts'
+import {actorPart,furniturePart,furnitureTextures,hits,paintFloor,wallPart,type DrawPart} from './art.ts'
 
 const viewport = [1000,520]
 const anchor = viewport.map(n=>n/2)
@@ -51,6 +51,10 @@ class Preview extends Phaser.Scene {
   private shadow!: Phaser.GameObjects.Graphics
   private center: Point = [0,0]
   private zoom = 1
+
+  preload() {
+    for (const [key,url] of Object.entries(furnitureTextures)) this.load.image(key,url)
+  }
 
   create() {
     this.game.canvas.tabIndex = 0
@@ -177,9 +181,7 @@ class Preview extends Phaser.Scene {
     }
     if (prop==='lamp') {
       this.lampOn = !this.lampOn
-      const part = this.map.parts.find(part=>part.sprite==='lampDesk')!
-      const drawn = this.staticParts.find(part=>part.sprite==='lampDesk')!
-      furniturePart(drawn.model,part,data.palette,this.lampOn)
+      this.staticParts.find(part=>part.sprite==='lampDesk')?.setLampOn?.(this.lampOn)
       feedback.textContent = `临时灯效 · ${this.lampOn ? '已点亮' : '已熄灭'}`
     }
   }
@@ -198,7 +200,7 @@ class Preview extends Phaser.Scene {
     this.marker = this.add.graphics().setDepth(-2)
     this.shadow = this.add.graphics().setDepth(-1)
     this.staticParts = this.map.edges.map(edge=>wallPart(this.add.graphics(),edge,this.map,data.palette,data.wall))
-    this.staticParts.push(...this.map.parts.map(part=>furniturePart(this.add.graphics(),part,data.palette,this.lampOn)))
+    this.staticParts.push(...this.map.parts.map(part=>furniturePart(this,part,data.palette,this.lampOn)))
     this.actor = this.add.graphics()
     this.applyCamera()
   }

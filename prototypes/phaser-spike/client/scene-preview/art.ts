@@ -1,14 +1,20 @@
 import type Phaser from 'phaser'
 import {edgeKey, key, project, vertex, type MapPreview, type Point} from './model.ts'
 import type {Component} from './depth.ts'
+import bookshelf from '../../assets/scene-preview/furniture/bookshelf.png'
+import desk from '../../assets/scene-preview/furniture/desk.png'
+import lampOff from '../../assets/scene-preview/furniture/lamp-off.png'
+import lampOn from '../../assets/scene-preview/furniture/lamp-on.png'
+
+export const furnitureTextures = {bookshelf,desk,lampOff,lampOn}
 
 type Ink = Phaser.GameObjects.Graphics
 // Use the same opaque geometry for drawing and mouse occlusion.
-const hitPaths = new WeakMap<Ink,Path2D[]>()
-const lampPaths = new WeakMap<Ink,Path2D[]>()
+const hitPaths = new WeakMap<DrawPart['model'],Path2D[]>()
 export function hits(part: DrawPart, context: CanvasRenderingContext2D, [x,y]: Point, lampOnly=false) {
-  const paths = lampOnly ? lampPaths : hitPaths
-  return part.model.visible && paths.get(part.model)?.some(path=>context.isPointInPath(path,x,y))
+  if (!part.model.visible) return false
+  if (part.spriteHit) return part.spriteHit(x,y,lampOnly)
+  return !lampOnly && hitPaths.get(part.model)?.some(path=>context.isPointInPath(path,x,y))
 }
 export type Palette = Record<string,string>
 const color = (hex: string) => Number.parseInt(hex.slice(1),16)
@@ -40,7 +46,9 @@ const seam = (g: Ink,a: Point,b: Point,hex: string) => {
   g.lineBetween(a[0],a[1],b[0],b[1])
 }
 export interface DrawPart extends Component {
-  model: Ink
+  model: Ink | Phaser.GameObjects.Container
+  spriteHit?: (x: number,y: number,lampOnly: boolean) => boolean
+  setLampOn?: (on: boolean) => void
   front?: boolean
   sprite?: string
 }
@@ -200,84 +208,62 @@ function slab(g: Ink,x: number,y: number,w: number,h: number,thickness: number,c
   ink(g,[a,b,c,d],colors[0])
 }
 
-export function furniturePart(g: Ink,part: MapPreview['parts'][number],p: Palette, lampOn=true): DrawPart {
-  g.clear()
-  hitPaths.set(g,[])
+export function furniturePart(scene: Phaser.Scene,part: MapPreview['parts'][number],p: Palette,lampOn: boolean): DrawPart {
   const [x,y] = project(part.at)
-  let height: number
-  let halfWidth: number
-  let bottom: number
-  switch (part.sprite) {
-    case 'books': {
-      halfWidth = 28
-      height = 68
-      bottom = 10
-      slab(g,x,y-50,28,12,53,[p.woodLight,'#3b2c26','#352925'])
-      // Vertical books run along the shelf's projected front face.
-      for (let row=0;row<3;row++) {
-        const base = y-44+row*16
-        for (let col=0;col<7;col++) {
-          const bx = x-25+col*4
-          const by = base+col*1.7
-          const tone = ['#746351','#5e413c','#535b55','#8b704b','#473c46'][(col+row*2)%5]
-          box(g,bx,Math.round(by),3,10+(col%3),tone)
-          box(g,bx,Math.round(by)+6,2,1,p.gold)
-        }
-        seam(g,[x-27,base+12],[x,base+24],p.woodLight)
-      }
-      seam(g,[x-27,y-49],[x,y-37],p.gold)
-      box(g,x-28,y-50,2,50,'#544033')
-      box(g,x-1,y-38,2,48,'#654b37')
-      break
+  if (part.sprite==='quilt' || part.sprite==='pillow') {
+    const g = scene.add.graphics()
+    hitPaths.set(g,[])
+    slab(g,x,y-12,31,15,6,[p.woodLight,p.wood,'#332721'])
+    slab(g,x,y-19,30,14,8,['#77747a','#504852','#423b46'])
+    if (part.sprite==='pillow') {
+      slab(g,x-3,y-21,17,8,3,['#aca28b','#73695e','#5c5550'])
+    } else {
+      ink(g,diamond([x,y-18],23,10),'#5f555f')
+      ink(g,diamond([x,y-18],12,6),'#81705b')
+      ink(g,diamond([x,y-18],8,4),'#59505b')
     }
-    case 'desk':
-    case 'lampDesk': {
-      halfWidth = 31
-      height = 67
-      bottom = 9
-      box(g,x-25,y-22,4,24,p.wood)
-      box(g,x+21,y-20,4,21,'#342721')
-      box(g,x-2,y-13,5,21,p.woodLight)
-      slab(g,x,y-25,31,14,7,[p.woodLight,p.wood,'#3e2d25'])
-      seam(g,[x-29,y-25],[x,y-12],p.gold)
-      if (part.sprite==='lampDesk') {
-        if (lampOn) {
-          ink(g,diamond([x+3,y-25],23,10),p.warm,.25)
-          ink(g,diamond([x+5,y-25],14,6),p.warm,.25)
-        }
-        const paths = hitPaths.get(g)!
-        const lampStart = paths.length
-        box(g,x+2,y-47,3,20,p.gold)
-        ink(g,diamond([x+3,y-26],7,4),p.gold)
-        ink(g,[[x-10,y-45],[x-4,y-57],[x+8,y-57],[x+15,y-45]],'#a47446')
-        box(g,x-8,y-45,21,2,lampOn ? p.warm : p.wood)
-        box(g,x-4,y-56,11,2,lampOn ? '#d4ab6f' : p.gold)
-        lampPaths.set(g,paths.slice(lampStart))
-      } else {
-        ink(g,[[x-11,y-26],[x-1,y-31],[x+11,y-26],[x+1,y-21]],'#a89b7b')
-        seam(g,[x-7,y-26],[x+1,y-23],'#625449')
-      }
-      break
-    }
-    case 'quilt':
-    case 'pillow': {
-      halfWidth = 31
-      height = 34
-      bottom = 9
-      slab(g,x,y-12,31,15,6,[p.woodLight,p.wood,'#332721'])
-      slab(g,x,y-19,30,14,8,['#77747a','#504852','#423b46'])
-      if (part.sprite==='pillow') {
-        slab(g,x-3,y-21,17,8,3,['#aca28b','#73695e','#5c5550'])
-      } else {
-        ink(g,diamond([x,y-18],23,10),'#5f555f')
-        ink(g,diamond([x,y-18],12,6),'#81705b')
-        ink(g,diamond([x,y-18],8,4),'#59505b')
-      }
-      break
-    }
-    default: throw Error(`Unknown preview artwork ${part.sprite}`)
+    return {...part,model:g,support:[part.at],bounds:[x-31,y-34,x+31,y+9]}
   }
-  return {...part,model:g,support:[part.at],bounds:[x-halfWidth,y-height,x+halfWidth,y+bottom]}
+
+  const isShelf = part.sprite==='books'
+  const isLampDesk = part.sprite==='lampDesk'
+  if (!isShelf && !isLampDesk && part.sprite!=='desk') throw Error(`Unknown preview artwork ${part.sprite}`)
+  const model = scene.add.container(x,y)
+  const image = scene.add.image(isShelf ? -32 : -36,isShelf ? -73 : -48,isShelf ? 'bookshelf' : 'desk')
+    .setOrigin(0)
+  model.add(image)
+
+  const opaqueAt = (sprite: Phaser.GameObjects.Image,wx: number,wy: number) =>
+    scene.textures.getPixelAlpha(Math.floor(wx-x-sprite.x),Math.floor(wy-y-sprite.y),sprite.texture.key)>0
+
+  let lamp: Phaser.GameObjects.Image | undefined
+  let setLampOn: DrawPart['setLampOn']
+  if (isLampDesk) {
+    const glow = scene.add.graphics()
+    const lampImage = scene.add.image(-13,-62,'lampOff').setOrigin(0)
+    lamp = lampImage
+    model.add([glow,lampImage])
+    setLampOn = on=>{
+      lampImage.setTexture(on ? 'lampOn' : 'lampOff')
+      glow.clear()
+      if (on) {
+        ink(glow,diamond([3,-25],23,10),p.warm,.25)
+        ink(glow,diamond([5,-25],14,6),p.warm,.25)
+      }
+    }
+    setLampOn(lampOn)
+  } else if (!isShelf) {
+    const paper = scene.add.graphics()
+    ink(paper,[[-11,-26],[-1,-31],[11,-26],[1,-21]],'#a89b7b')
+    seam(paper,[-7,-26],[1,-23],'#625449')
+    model.add(paper)
+  }
+
+  return {
+    ...part,model,support:[part.at],setLampOn,
+    bounds:isShelf ? [x-28,y-68,x+28,y+10] : [x-31,y-67,x+31,y+9],
+    spriteHit:(wx,wy,lampOnly)=>Boolean(lamp && opaqueAt(lamp,wx,wy)) || (!lampOnly && opaqueAt(image,wx,wy))
+  }
 }
 
 export function actorPart(g: Ink,at: Point,facing: string,p: Palette): DrawPart {
