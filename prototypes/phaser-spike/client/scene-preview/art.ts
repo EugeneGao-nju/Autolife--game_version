@@ -3,14 +3,34 @@ import {edgeKey, key, project, vertex, type MapPreview, type Point} from './mode
 import type {Component} from './depth.ts'
 
 type Ink = Phaser.GameObjects.Graphics
+// Use the same opaque geometry for drawing and mouse occlusion.
+const hitPaths = new WeakMap<Ink,Path2D[]>()
+const lampPaths = new WeakMap<Ink,Path2D[]>()
+export function hits(part: DrawPart, context: CanvasRenderingContext2D, [x,y]: Point, lampOnly=false) {
+  const paths = lampOnly ? lampPaths : hitPaths
+  return part.model.visible && paths.get(part.model)?.some(path=>context.isPointInPath(path,x,y))
+}
 export type Palette = Record<string,string>
 const color = (hex: string) => Number.parseInt(hex.slice(1),16)
 const ink = (g: Ink, points: Point[], hex: string, alpha=1) => {
+  const paths = hitPaths.get(g)
+  if (paths && alpha===1) {
+    const path = new Path2D()
+    points.forEach(([x,y],index)=>index ? path.lineTo(x,y) : path.moveTo(x,y))
+    path.closePath()
+    paths.push(path)
+  }
   g.fillStyle(color(hex),alpha)
   g.fillPoints(points.map(([x,y])=>({x,y})),true)
 }
 const box = (g: Ink,x: number,y: number,w: number,h: number,hex: string,alpha=1) => {
   g.fillStyle(color(hex),alpha)
+  const paths = hitPaths.get(g)
+  if (paths && alpha===1) {
+    const path = new Path2D()
+    path.rect(x,y,w,h)
+    paths.push(path)
+  }
   g.fillRect(x,y,w,h)
 }
 const move = ([x,y]: Point,dx: number,dy: number) => [x+dx,y+dy]
@@ -22,6 +42,7 @@ const seam = (g: Ink,a: Point,b: Point,hex: string) => {
 export interface DrawPart extends Component {
   model: Ink
   front?: boolean
+  sprite?: string
 }
 
 export function paintFloor(g: Ink,map: MapPreview,p: Palette) {
@@ -68,6 +89,7 @@ export function paintFloor(g: Ink,map: MapPreview,p: Palette) {
 
 export function wallPart(g: Ink,edge: MapPreview['edges'][number],map: MapPreview,
   p: Palette,size: {height:number;cap:number;cut:number}): DrawPart {
+  hitPaths.set(g,[])
   const {points,support,front,door} = edge
   const [a,b] = points.map(vertex)
   const [x,y] = [(a[0]+b[0])/2,(a[1]+b[1])/2]
@@ -136,7 +158,9 @@ function slab(g: Ink,x: number,y: number,w: number,h: number,thickness: number,c
   ink(g,[a,b,c,d],colors[0])
 }
 
-export function furniturePart(g: Ink,part: MapPreview['parts'][number],p: Palette): DrawPart {
+export function furniturePart(g: Ink,part: MapPreview['parts'][number],p: Palette, lampOn=true): DrawPart {
+  g.clear()
+  hitPaths.set(g,[])
   const [x,y] = project(part.at)
   let height: number
   let halfWidth: number
@@ -175,13 +199,18 @@ export function furniturePart(g: Ink,part: MapPreview['parts'][number],p: Palett
       slab(g,x,y-25,31,14,7,[p.woodLight,p.wood,'#3e2d25'])
       seam(g,[x-29,y-25],[x,y-12],p.gold)
       if (part.sprite==='lampDesk') {
-        ink(g,diamond([x+3,y-25],23,10),p.warm,.25)
-        ink(g,diamond([x+5,y-25],14,6),p.warm,.25)
+        if (lampOn) {
+          ink(g,diamond([x+3,y-25],23,10),p.warm,.25)
+          ink(g,diamond([x+5,y-25],14,6),p.warm,.25)
+        }
+        const paths = hitPaths.get(g)!
+        const lampStart = paths.length
         box(g,x+2,y-47,3,20,p.gold)
         ink(g,diamond([x+3,y-26],7,4),p.gold)
         ink(g,[[x-10,y-45],[x-4,y-57],[x+8,y-57],[x+15,y-45]],'#a47446')
-        box(g,x-8,y-45,21,2,p.warm)
-        box(g,x-4,y-56,11,2,'#d4ab6f')
+        box(g,x-8,y-45,21,2,lampOn ? p.warm : p.wood)
+        box(g,x-4,y-56,11,2,lampOn ? '#d4ab6f' : p.gold)
+        lampPaths.set(g,paths.slice(lampStart))
       } else {
         ink(g,[[x-11,y-26],[x-1,y-31],[x+11,y-26],[x+1,y-21]],'#a89b7b')
         seam(g,[x-7,y-26],[x+1,y-23],'#625449')
@@ -210,6 +239,7 @@ export function furniturePart(g: Ink,part: MapPreview['parts'][number],p: Palett
 }
 
 export function actorPart(g: Ink,at: Point,facing: string,p: Palette): DrawPart {
+  hitPaths.set(g,[])
   const [x,y] = project(at)
   box(g,x-5,y-8,4,8,'#25232a')
   box(g,x+2,y-8,4,8,'#25232a')

@@ -35,6 +35,10 @@ export const vertex = ([x,y]: Point) => project([x-.5,y-.5])
 export const directions = [[1,0],[-1,0],[0,1],[0,-1]]
 const pair = (p: Point) => p.length === 2 && p.every(int)
 const cell = (p: Point) => p.length === 3 && p.every(int) && p[2] === 0
+export type StudyProp = 'shelf' | 'lamp'
+export const studyProp = (sprite: string): StudyProp | undefined =>
+  sprite === 'books' ? 'shelf' : sprite === 'lampDesk' ? 'lamp' : undefined
+
 const add = ([x,y]: Point,[dx,dy]: Point) => [x+dx,y+dy,0]
 export function rotate([x,y]: Point, degrees: number): Point {
   switch (degrees) {
@@ -116,7 +120,13 @@ export function load(config: Config, definitions: Record<string,Definition>) {
     if (blockedEdges.has(sharedEdge(from,to))) return '墙体阻挡'
     return null
   }
-  return {config, inside, edges, occupied, parts, rejection}
+  function propsInReach(from: Point) {
+    if (config.id !== 'S001' || !inside(from) || blocked.has(key(from))) return []
+    const adjacent = new Set(directions.map(d=>add(from,d))
+      .filter(to=>inside(to) && !blockedEdges.has(sharedEdge(from,to))).map(key))
+    return parts.filter(part=>studyProp(part.sprite) && adjacent.has(key(part.at)))
+  }
+  return {config, inside, edges, occupied, parts, rejection, propsInReach}
 }
 export type MapPreview = ReturnType<typeof load>
 export function reachable(map: MapPreview, spawn: Point) {
@@ -156,13 +166,21 @@ export function roundedAxis(t: number) {
   const floor = Math.floor(t)
   return t>=floor+.5 ? floor+1 : floor
 }
-export function pick(map: MapPreview, pointer: Point, rect: {left:number;top:number;width:number;height:number},
+export function worldPointer(pointer: Point, rect: {left:number;top:number;width:number;height:number},
   viewport: Point, anchor: Point, center: Point, zoom: number) {
   const [dx,dy] = [pointer[0]-rect.left,pointer[1]-rect.top]
   if (![rect.width,rect.height,...viewport,zoom].every(n=>Number.isFinite(n)&&n>0) ||
       !(dx>=0 && dy>=0 && dx<rect.width && dy<rect.height)) return null
-  const sx = center[0]+(dx*viewport[0]/rect.width-anchor[0])/zoom
-  const sy = center[1]+(dy*viewport[1]/rect.height-anchor[1])/zoom
+  return [
+    center[0]+(dx*viewport[0]/rect.width-anchor[0])/zoom,
+    center[1]+(dy*viewport[1]/rect.height-anchor[1])/zoom
+  ]
+}
+export function pick(map: MapPreview, pointer: Point, rect: {left:number;top:number;width:number;height:number},
+  viewport: Point, anchor: Point, center: Point, zoom: number) {
+  const world = worldPointer(pointer,rect,viewport,anchor,center,zoom)
+  if (!world) return null
+  const [sx,sy] = world
   const u = sx/32
   const v = sy/16
   const p = [roundedAxis((u+v)/2),roundedAxis((v-u)/2),0]

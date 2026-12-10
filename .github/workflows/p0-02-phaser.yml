@@ -44,3 +44,11 @@ jobs:
           export SPIKE_CHROMIUM="$(command -v google-chrome)"
           test -x "$SPIKE_CHROMIUM"
           node tests/browser-negative.mjs
+      - name: Study and corridor playtest
+        run: |
+          export CHROMIUM="$(command -v google-chrome)"
+          test -x "$CHROMIUM"
+          node --test tests/scene-preview/model.test.ts
+          client/node_modules/.bin/tsc -p client/scene-preview/tsconfig.json
+          client/node_modules/.bin/vite build --config client/scene-preview/vite.config.ts
+          node tests/scene-preview/browser.mjs

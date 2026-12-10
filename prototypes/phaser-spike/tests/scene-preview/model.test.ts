@@ -93,3 +93,17 @@ test('Depth graph preserves dependencies over anchor keys and reports cycles',()
   assert.throws(()=>order([a,b],'S001 45° procedural-v1'),/cyclic depth.*desk\/a/)
   assert.throws(()=>order([back,{...front,support:[[0,0],[0,1]]}],'test'),/ambiguous depth/)
 })
+
+test('Props require cardinal adjacency to the existing artwork support in S001',()=>{
+  const supports = (x: number,y: number)=>study.propsInReach([x,y,0]).map(part=>part.at)
+  for (const [x,y] of [[3,3],[5,3],[4,2],[4,4]]) {
+    // The western face of the lamp adjoins a blocked desk cell.
+    assert.deepEqual(supports(x,y),x===3 ? [] : [[4,3,0]])
+  }
+  assert.deepEqual(supports(1,1),[[1,0,0]])
+  assert.deepEqual(supports(1,2),[])
+  assert.deepEqual(supports(5,4),[])
+  assert.deepEqual(supports(1,-1),[])
+  assert.deepEqual(study.propsInReach([1,1,1]),[])
+  assert.deepEqual(corridor.propsInReach([1,1,0]),[])
+})

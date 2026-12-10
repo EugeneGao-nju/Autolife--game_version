@@ -130,6 +130,81 @@ async function walkTo(x,y) {
   throw Error('Unreachable test coordinate')
 }
 let currentScene = 'S001'
+async function clickStudy(x,y) {
+  const rect = await canvas.boundingBox()
+  await page.mouse.click(rect.x+(500+x-32)*rect.width/1000,rect.y+(260+y-132)*rect.height/520)
+}
+
+async function lampPixel() {
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+  return canvas.evaluate(el=>Array.from(el.getContext('2d').getImageData(500,196,1,1).data))
+}
+
+async function verifyProps() {
+  const confirmed = async ()=>(await (await fetch(base+'/play/state')).json())
+  const initial = await confirmed()
+  await clickStudy(12,-34)
+  assert.match(await output('interaction-result'),/相邻/)
+  await page.keyboard.press('e')
+  assert.equal(await page.locator('#shelf').isVisible(),false)
+  assert.deepEqual(await confirmed(),initial)
+
+  await walkTo(1,1)
+  assert.match(await output('interaction'),/E.*书架/)
+  // A different shelf remains out of reach even when one is available on E.
+  await clickStudy(76,-2)
+  assert.match(await output('interaction-result'),/相邻/)
+  assert.equal(await page.locator('#shelf').isVisible(),false)
+  const besideShelf = await confirmed()
+  await page.keyboard.press('e')
+  await page.locator('#shelf[open]').waitFor()
+  assert.match(await page.locator('#shelf').textContent(),/雨夜守灯记/)
+  await screenshot('S001-shelf')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('w')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(()=>document.activeElement===document.querySelector('canvas'))
+  assert.equal(await page.locator('#shelf').isVisible(),false)
+  await clickStudy(12,-34)
+  await page.locator('#shelf[open]').waitFor()
+  await page.locator('#close-shelf').click()
+  await page.waitForFunction(()=>document.activeElement===document.querySelector('canvas'))
+  assert.deepEqual(await confirmed(),besideShelf)
+
+  await walkTo(4,4)
+  assert.match(await output('interaction'),/E.*台灯.*临时灯效/)
+  const besideLamp = await confirmed()
+  const lit = await lampPixel()
+  assert.deepEqual(lit,[225,182,109,255])
+  await screenshot('S001-lamp-on')
+  await clickStudy(32,68)
+  assert.match(await output('interaction-result'),/已熄灭/)
+  const unlit = await lampPixel()
+  assert.deepEqual(unlit,[70,53,43,255])
+  await screenshot('S001-lamp-off')
+  await page.keyboard.press('e')
+  assert.match(await output('interaction-result'),/已点亮/)
+  assert.deepEqual(await lampPixel(),lit)
+  await page.keyboard.press('e')
+  assert.deepEqual(await confirmed(),besideLamp)
+
+  await walkTo(6,9)
+  await key('ArrowDown','已通过门')
+  assert.equal(await output('interaction'),'')
+  await page.keyboard.press('e')
+  await clickStudy(32,68)
+  assert.equal(await output('interaction-result'),'')
+  assert.equal(await page.locator('#shelf').isVisible(),false)
+  await samePosition(2,1)
+  await key('ArrowUp')
+  await key('ArrowUp','已通过门')
+  assert.deepEqual(await lampPixel(),unlit)
+  await page.close()
+  await openPage('S001',6,8)
+  assert.deepEqual(await lampPixel(),lit)
+  console.log('PASS. Mouse and E share prop reach. Modal restores focus without movement. Lamp pixels change, and only position persists.')
+}
+
 function inject(sql) {
   execFileSync(python,['-B','-c',
     'import sqlite3,sys; db=sqlite3.connect(sys.argv[1]); db.executescript(sys.argv[2]); db.close()',
@@ -143,6 +218,7 @@ try {
   await openPage('S001',6,8,'/?scene=S002')
   const studyObjects = await canvas.getAttribute('data-objects')
   await screenshot('S001-study')
+  await verifyProps()
   await walkTo(5,9)
   for (const wall of ['cut','transparent','hidden']) {
     await controls('wall',wall)
