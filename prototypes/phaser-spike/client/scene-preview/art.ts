@@ -53,6 +53,13 @@ export interface DrawPart extends Component {
   sprite?: string
 }
 
+const outdoorPaving: Record<string,string[]> = {
+  S007:['#5c5e4e','#616352','#565a4c','#666756','#777964','#474b40'],
+  S012:['#555e5c','#596360','#515956','#606966','#737c76','#424c4b'],
+}
+const isOutdoor = ({id,floor}: MapPreview['config']) =>
+  id in outdoorPaving || ['grass','path','forest','ruin'].includes(floor)
+
 export function paintFloor(g: Ink,map: MapPreview,p: Palette) {
   const {config:c} = map
   const rugs = (c.decor ?? []).filter(item=>item.kind==='rug').map(item=>item.at)
@@ -66,7 +73,7 @@ export function paintFloor(g: Ink,map: MapPreview,p: Palette) {
     forest:['#3a443c','#414b40','#3b463f','#454b3f','#58624c','#313a34'],
     ruin:['#50534d','#525852','#484f4c','#4c514c','#6f7161','#353e39'],
   }
-  const ground = natural[c.floor]
+  const ground = outdoorPaving[c.id] ?? natural[c.floor]
   const tones = ground ? ground.slice(0,4) : wood
     ? ['#5a4334','#604737','#654b3a','#584236']
     : ['#505862','#555d67','#4b535e','#535963']
@@ -171,7 +178,7 @@ export function wallPart(g: Ink,edge: MapPreview['edges'][number],map: MapPrevie
   const {points,support,front,door} = edge
   const [a,b] = points.map(vertex)
   const [x,y] = [(a[0]+b[0])/2,(a[1]+b[1])/2]
-  const openAir = ['grass','path','forest','ruin'].includes(map.config.floor)
+  const openAir = isOutdoor(map.config)
   const height = openAir ? (front ? 5 : door ? 16 : 10) : front ? size.cut : size.height
   const inward = Math.sign(b[0]-a[0])*(front ? -1 : 1)
   const capX = -2*size.cap*inward
