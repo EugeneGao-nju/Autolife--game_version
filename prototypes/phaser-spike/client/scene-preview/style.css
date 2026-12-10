@@ -39,3 +39,7 @@ dialog {
 dialog::backdrop { background: #101013b3; }
 dialog h2 { margin: 0 0 14px; font: 600 26px/1.25 Georgia, serif; }
 dialog button { margin-left: 0; }
+
+#exits { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0 14px 10px; list-style: none; color: #d5ba89; }
+#exits:empty { display: none; }
+#exits .sealed { color: #ada496; }

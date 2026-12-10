@@ -1,5 +1,7 @@
 # P0-02 Phaser 技术预研
 
+首期 19 张地图的独立试玩入口参见[首期世界试玩启动说明](client/scene-preview/README.md)。
+
 从仓库根执行 `cd prototypes/phaser-spike`。使用 Node.js 24、Python 3.12 和 Bash。下列命令从原型根运行。
 
 ## 安装和启动

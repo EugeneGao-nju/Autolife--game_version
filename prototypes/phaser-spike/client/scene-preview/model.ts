@@ -10,6 +10,13 @@ export interface Definition {
   blocked: Point[]
   parts: { at: Point; sprite: string }[]
 }
+export const outward = {'+X':[1,0],'-X':[-1,0],'+Y':[0,1],'-Y':[0,-1]} as const
+export interface Portal {
+  target: string
+  threshold: Point
+  outward: keyof typeof outward
+  landing: Point
+}
 export interface Config {
   id: string
   title: string
@@ -19,14 +26,18 @@ export interface Config {
   spawn: Point
   facing: string
   reservedSpawn?: Point
-  threshold: Point
-  door: Point[]
+  threshold?: Point
+  door?: Point[]
+  portals?: Portal[]
+  reserved?: {at: Point; label: string}[]
+  obstacles?: {at: Point; kind: string}[]
+  decor?: {at: Point; kind: string}[]
   futureEnd?: Point
-  futureArrival: {scene: string; position: Point}
-  furniture: Furniture[]
-  wallLamps: Point[][]
-  reliefs: Point[][]
-  rug: Point[]
+  futureArrival?: {scene: string; position: Point}
+  furniture?: Furniture[]
+  wallLamps?: Point[][]
+  reliefs?: Point[][]
+  rug?: Point[]
 }
 const int = (v: number) => Number.isInteger(v) && v >= -2147483648 && v <= 2147483647
 export const key = ([x,y]: Point) => `${x},${y}`
@@ -65,9 +76,21 @@ export function load(config: Config, definitions: Record<string,Definition>) {
   if (!int(w) || !int(h) || w<1 || h<1 || w*h>4096) throw Error('Invalid preview dimensions')
   const inside = (p: Point) => cell(p) && p[0]>=0 && p[0]<w && p[1]>=0 && p[1]<h
   const edges: {points: Point[]; support: Point; front: boolean; door: boolean}[] = []
-  const doorId = edgeKey(config.door)
+  const doorIds = new Set<string>()
+  const thresholds = new Set<string>()
+  if (config.door && config.threshold && !config.portals) {
+    doorIds.add(edgeKey(config.door))
+    thresholds.add(key(config.threshold))
+  }
+  for (const {threshold,outward: direction} of config.portals ?? []) {
+    const [dx,dy] = outward[direction]
+    const next = add(threshold,[dx,dy])
+    if (!inside(threshold) || inside(next)) throw Error('Invalid threshold or door')
+    doorIds.add(sharedEdge(threshold,next))
+    thresholds.add(key(threshold))
+  }
   function boundary(points: Point[], support: Point, front: boolean) {
-    edges.push({points,support,front,door:edgeKey(points)===doorId})
+    edges.push({points,support,front,door:doorIds.has(edgeKey(points))})
   }
   for (let x=0;x<w;x++) {
     boundary([[x,0],[x+1,0]],[x,-1],false)
@@ -77,16 +100,19 @@ export function load(config: Config, definitions: Record<string,Definition>) {
     boundary([[0,y],[0,y+1]],[-1,y],false)
     boundary([[w,y],[w,y+1]],[w,y],true)
   }
-  const door = edges.find(edge=>edge.door)
-  if (!inside(config.threshold) || !door || sharedEdge(config.threshold,door.support)!==doorId ||
-      Math.abs(config.threshold[0]-door.support[0])+Math.abs(config.threshold[1]-door.support[1])!==1) {
-    throw Error('Invalid threshold or door')
+  if (config.door && config.threshold && !config.portals) {
+    const threshold = config.threshold
+    const door = edges.find(edge=>edge.door)
+    if (!inside(threshold) || !door || sharedEdge(threshold,door.support)!==edgeKey(door.points) ||
+        Math.abs(threshold[0]-door.support[0])+Math.abs(threshold[1]-door.support[1])!==1) {
+      throw Error('Invalid threshold or door')
+    }
   }
   const blockedEdges = new Set(edges.filter(edge=>!edge.door).map(edge=>edgeKey(edge.points)))
   const occupied = new Set<string>()
   const blocked = new Set<string>()
   const ids = new Set<string>()
-  const parts = config.furniture.flatMap(item=>{
+  const parts = (config.furniture ?? []).flatMap(item=>{
     const def = definitions[item.object]
     if (!def || ids.has(item.id) || !pair(item.anchor) || item.rotation!==0) throw Error('Invalid furniture definition or artwork angle')
     ids.add(item.id)
@@ -98,7 +124,7 @@ export function load(config: Config, definitions: Record<string,Definition>) {
     }
     for (const offset of def.footprint) {
       const p = world(offset)
-      if (!inside(p) || occupied.has(key(p)) || key(p)===key(config.threshold)) {
+      if (!inside(p) || occupied.has(key(p)) || thresholds.has(key(p))) {
         throw Error('Invalid or overlapping furniture footprint')
       }
       occupied.add(key(p))
@@ -109,9 +135,15 @@ export function load(config: Config, definitions: Record<string,Definition>) {
       return {id:item.id, component:String(index), at:world(part.at), sprite:part.sprite}
     })
   })
+  for (const {at,kind} of config.obstacles ?? []) {
+    if (!inside(at) || occupied.has(key(at)) || thresholds.has(key(at))) throw Error('Invalid obstacle')
+    occupied.add(key(at))
+    blocked.add(key(at))
+    parts.push({id:'obstacle-'+key(at),component:'0',at,sprite:kind})
+  }
   const spawns = [config.spawn,...(config.reservedSpawn ? [config.reservedSpawn] : [])]
   if (new Set(spawns.map(key)).size !== spawns.length ||
-      spawns.some(p=>!inside(p)||occupied.has(key(p))||key(p)===key(config.threshold)) ||
+      spawns.some(p=>!inside(p)||occupied.has(key(p))||thresholds.has(key(p))) ||
       !['+X','-X','+Y','-Y'].includes(config.facing)) throw Error('Invalid spawn')
   function rejection(from: Point,to: Point) {
     if (!cell(from) || !cell(to) || Math.abs(from[0]-to[0])+Math.abs(from[1]-to[1])!==1) return '只允许四向整数单步'
@@ -126,7 +158,7 @@ export function load(config: Config, definitions: Record<string,Definition>) {
       .filter(to=>inside(to) && !blockedEdges.has(sharedEdge(from,to))).map(key))
     return parts.filter(part=>studyProp(part.sprite) && adjacent.has(key(part.at)))
   }
-  return {config, inside, edges, occupied, parts, rejection, propsInReach}
+  return {config, inside, edges, occupied, parts, rejection, propsInReach, thresholds}
 }
 export type MapPreview = ReturnType<typeof load>
 export function reachable(map: MapPreview, spawn: Point) {
