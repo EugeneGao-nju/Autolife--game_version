@@ -49,40 +49,66 @@ export function paintFloor(g: Ink,map: MapPreview,p: Palette) {
   const {config:c} = map
   const rug = new Set(c.rug.map(key))
   const wood = c.floor==='wood'
-  const tones = wood ? [p.wood,'#4e3b2e','#503b30','#44332b'] : [p.stone,'#35393e','#3b3e43','#33363c']
+  const tones = wood
+    ? ['#5a4334','#604737','#654b3a','#584236']
+    : ['#505862','#555d67','#4b535e','#535963']
   for (let y=0;y<c.height;y++) for (let x=0;x<c.width;x++) {
     const center = project([x,y])
     const [sx,sy] = center
-    const [a,b,d,e] = diamond(center,32,16)
+    // Work in tile coordinates so every texture mark stays inside the diamond.
+    const tile = (u: number,v: number): Point => [sx+32*(u-v),sy+16*(u+v-1)]
     const seed = (x*29+y*17+x*y*3)%23
-    ink(g,[a,b,d,e],tones[seed%tones.length])
-    seam(g,a,b,wood ? '#5d4535' : '#494e53')
-    seam(g,a,e,wood ? '#624836' : '#52565a')
-    seam(g,e,d,'#262426')
-    seam(g,b,d,'#262426')
+    ink(g,diamond(center,32,16),tones[seed%tones.length])
     if (wood) {
-      seam(g,[sx-24,sy-4],[sx+8,sy+12],'#382b26')
-      seam(g,[sx-8,sy-12],[sx+24,sy+4],'#382b26')
-      for (let i=0;i<5;i++) {
-        const px = sx-12+(seed+i*7)%23
-        const py = sy-4+(seed+i*3)%9
-        seam(g,[px,py],[px+5,py+2],'#5b4435')
+      for (const v of [.25,.5,.75]) {
+        seam(g,tile(0,v),tile(1,v),'#3f3029')
+        seam(g,tile(.04,v+.045),tile(.96,v+.045),'#775942')
+      }
+      for (let i=0;i<8;i++) {
+        const u = ((seed*7+i*13)%18)/25+.06
+        const v = ((seed+i*9)%22)/25+.06
+        seam(g,tile(u,v),tile(u+.16,v),i%2 ? '#6f523e' : '#493629')
       }
     } else {
-      for (let i=0;i<6;i++) box(g,sx-17+(seed*3+i*11)%34,sy-5+(seed+i*5)%11,2+i%3,1,i%2 ? '#484b50' : '#2c2f35')
+      const joint = seed%2 ? .375 : .625
+      seam(g,tile(joint,0),tile(joint,1),'#363c44')
+      seam(g,tile(joint+.035,.06),tile(joint+.035,.94),'#626a72')
+      for (let i=0;i<9;i++) {
+        const u = ((seed*3+i*11)%19)/24+.07
+        const v = ((seed+i*7)%19)/24+.07
+        const [px,py] = tile(u,v)
+        box(g,Math.round(px),Math.round(py),2+i%2,1,i%2 ? '#626973' : '#454d56')
+      }
     }
+    seam(g,tile(0,0),tile(1,0),wood ? '#785942' : '#6c747b')
+    seam(g,tile(0,0),tile(0,1),wood ? '#71533d' : '#656d77')
+    seam(g,tile(0,1),tile(1,1),wood ? '#3f3028' : '#383e46')
+    seam(g,tile(1,0),tile(1,1),wood ? '#3f3028' : '#383e46')
     if (rug.has(key([x,y]))) {
-      ink(g,diamond(center,31,15),'#403137')
-      ink(g,diamond(center,27,13),'#675345')
-      ink(g,diamond(center,24,11),'#51404a')
-      ink(g,diamond(center,8,4),'#785f52')
-      ink(g,diamond(center,4,2),'#b19165')
+      const [a,b,d,e] = diamond(center,32,16)
+      ink(g,[a,b,d,e], '#5a3c43')
+      // Only outline the perimeter, so the six cells read as one woven rug.
+      const edges: [number,number,Point,Point,Point,Point][] = [
+        [0,-1,a,b,tile(.08,.10),tile(.92,.10)],
+        [1,0,b,d,tile(.90,.08),tile(.90,.92)],
+        [0,1,d,e,tile(.92,.90),tile(.08,.90)],
+        [-1,0,e,a,tile(.10,.92),tile(.10,.08)]
+      ]
+      for (const [dx,dy,from,to,insetFrom,insetTo] of edges) {
+        if (rug.has(key([x+dx,y+dy]))) continue
+        seam(g,from,to,'#30242a')
+        seam(g,insetFrom,insetTo,'#b18a60')
+      }
+      ink(g,diamond(center,13,6),'#77504d')
+      ink(g,diamond(center,7,3),'#ab7d57')
+      box(g,sx-1,sy-1,2,2,'#d0a576')
     }
     if (key([x,y])===key(c.threshold)) {
-      ink(g,diamond(center,31,15),p.stoneLight)
-      ink(g,diamond(center,27,13),p.gold)
-      ink(g,diamond(center,24,11),p.stone)
-      ink(g,diamond(center,7,4),p.gold)
+      ink(g,diamond(center,31,15),'#333940')
+      ink(g,diamond([sx,sy-1],28,13),'#737982')
+      ink(g,diamond([sx,sy-1],24,10),'#4b5159')
+      seam(g,[sx-16,sy-1],[sx+16,sy-1],p.gold)
+      ink(g,diamond([sx,sy-1],7,4),'#c0a471')
     }
   }
 }
@@ -109,24 +135,40 @@ export function wallPart(g: Ink,edge: MapPreview['edges'][number],map: MapPrevie
     cap(along(.875),b)
     seam(g,along(.125,-height),along(.125),p.gold)
     seam(g,along(.875,-height),along(.875),p.gold)
+    seam(g,along(0,-3),along(.125,-3),'#a28155')
+    seam(g,along(.875,-3),along(1,-3),'#a28155')
     seam(g,a,b,p.gold)
     if (!front) {
       const arch = [along(0,-29),along(.125,-39),along(.25,-48),along(.5,-55),
         along(.75,-48),along(.875,-39),along(1,-29)]
       ink(g,[top(a),top(b),...arch.reverse()],p.stone)
-      for (let i=1;i<arch.length;i++) seam(g,arch[i-1],arch[i],p.gold)
+      for (let i=1;i<arch.length;i++) {
+        seam(g,arch[i-1],arch[i],p.gold)
+        seam(g,move(arch[i-1],0,-3),move(arch[i],0,-3),'#707782')
+      }
+      box(g,x-1,y-60,2,2,'#c0a471',.95)
       cap(a,b)
     }
   } else {
-    face(a,b,height,b[0]>a[0] ? '#383b40' : p.stone)
+    const lit = b[0]>a[0]
+    face(a,b,height,lit ? '#4c535d' : '#404751')
     for (let row=0;row<height;row+=10) {
-      seam(g,along(0,-row),along(1,-row),'#202226')
-      if (row+5<height) seam(g,along(.04,-row-2),along(.96,-row-2),'#484b4f')
-      const at = row%20 ? .3 : .72
-      seam(g,along(at,-row),along(at,-Math.min(row+10,height)),'#25272a')
+      seam(g,along(0,-row),along(1,-row),'#2c3239')
+      if (row+5<height) {
+        seam(g,along(.04,-row-2),along(.96,-row-2),lit ? '#606870' : '#525b65')
+        seam(g,along(.18,-row-5),along(.32,-row-5),'#464d55')
+        seam(g,along(.65,-row-7),along(.79,-row-7),'#353c45')
+      }
+      const at = row%20 ? .28 : .68
+      seam(g,along(at,-row),along(at,-Math.min(row+10,height)),'#313840')
     }
+    seam(g,along(0,-6),along(1,-6),'#64686b')
     cap(a,b)
-    seam(g,top(a),top(b),'#686969')
+    seam(g,top(a),top(b),'#7b7d7d')
+    if (!front) {
+      seam(g,along(0,3-height),along(1,3-height),'#707378')
+      seam(g,along(0,6-height),along(1,6-height),'#343a42')
+    }
     const edgeId = edgeKey(points)
     if (!front && map.config.reliefs.some(e=>edgeKey(e)===edgeId)) {
       ink(g,diamond([x,y-34],9,14),'#4a4b4d')
