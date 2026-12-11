@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Autolife · 草地沙盒</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>草地沙盒</h1>
+      <output id="position"></output>
+    </header>
+    <nav aria-label="树木编辑工具">
+      <button type="button" data-tool="small" aria-pressed="true">1 小树</button>
+      <button type="button" data-tool="large" aria-pressed="false">2 大树</button>
+      <button type="button" data-tool="remove" aria-pressed="false">3 移除</button>
+      <span>方向键 / WASD 移动，点击地格使用工具</span>
+    </nav>
+    <canvas width="1000" height="560" tabindex="0" aria-label="128×128 等距草地"></canvas>
+    <footer>
+      <output id="chunks"></output>
+      <output id="result" role="status">正在读取实验存档</output>
+      <button id="reload" type="button">重新同步</button>
+    </footer>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
