@@ -62,12 +62,14 @@ async function openPage(scene,x,y,route='/') {
   page.on('requestfailed',request=>errors.push(request.url()+' '+request.failure()?.errorText))
   page.on('response',response=>{
     if (response.status()>=400 &&
-        !(response.url()===base+'/play/move' && [409,503].includes(response.status()))) {
+        !(response.url()===base+'/play/move' && [409,503].includes(response.status())) &&
+        !([base+'/play/state',base+'/play/maps'].includes(response.url()) && response.status()===503)) {
       errors.push(response.url()+' '+response.status())
     }
   })
   canvas = page.locator('canvas')
   await page.goto(base+route)
+  await page.locator('#enter-game').click()
   await page.waitForFunction(()=>document.querySelector('#result').textContent==='已读取确认位置')
   await samePosition(x,y)
   assert.equal(await canvas.getAttribute('data-scene'),scene)
@@ -217,12 +219,18 @@ async function crossTo(target) {
   currentScene = target
   const paired = registry.find(room=>room.id===target).portals.find(portal=>portal.target===room.id)
   assert.equal(await canvas.getAttribute('data-scene'),target)
+  const visible = (await (await fetch(base+'/play/maps?scene=S001')).json()).scenes
+  assert.deepEqual(visible.map(room=>room.id),[target])
+  assert(visible[0].portals.every(portal=>Object.keys(portal).sort().join(',')==='outward,threshold'))
   await samePosition(...paired.landing)
   return paired.landing
 }
 
 async function verifyWorld() {
-  registry = (await (await fetch(base+'/play/maps')).json()).scenes
+  // Internal fixture, intentionally not obtained from a public endpoint.
+  registry = JSON.parse(execFileSync(python,['-B','-c',
+    'import json; from server.scene_preview import ROOT; from server.preview_maps import load_maps; print(json.dumps(load_maps(ROOT / "assets/scene-preview")[1]))'
+  ],{cwd:root,encoding:'utf8'}))
   assert.equal(registry.length,19)
   const route = ['S002','S003','S007','S010','S011','S010','S015','S016','S018','S019']
   let landing
@@ -256,6 +264,69 @@ function inject(sql) {
     'import sqlite3,sys; db=sqlite3.connect(sys.argv[1]); db.executescript(sys.argv[2]); db.close()',
     database,sql])
 }
+async function verifyShell() {
+  const startState = async ()=>(await (await fetch(base+'/play/state')).json())
+  const before = await startState()
+  await page.keyboard.press('m')
+  await page.locator('#front-menu[open]').waitFor()
+  await page.getByRole('button',{name:'03 记录'}).click()
+  await page.locator('#panel-records').getByText(/没有玩家可读/).waitFor()
+  await screenshot('frontend-records')
+  await page.keyboard.press('ArrowDown')
+  assert.deepEqual(await startState(),before)
+  await page.getByRole('button',{name:'04 系统'}).click()
+  await page.selectOption('#hud-setting','immersive')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(()=>document.activeElement===document.querySelector('canvas'))
+  assert.equal(await page.locator('footer').isVisible(),false)
+  await page.reload()
+  await page.locator('#enter-game').click()
+  await page.waitForFunction(()=>document.documentElement.querySelector('#result').textContent==='已读取确认位置')
+  assert.equal(await page.locator('footer').isVisible(),false)
+  await page.locator('#open-menu').click()
+  await page.getByRole('button',{name:'04 系统'}).click()
+  await page.selectOption('#hud-setting','standard')
+  await page.locator('#close-menu').click()
+  assert.equal(await page.locator('footer').isVisible(),true)
+
+  await controls('click-mode','route')
+  await clickStudy(32,16*13)
+  await page.waitForFunction(()=>document.querySelector('#position').textContent.includes('(7, 6, 0)'))
+  await controls('click-mode','inspect')
+  await walkTo(6,8)
+
+  // Inject a lost write response and one failed reconciliation read. The
+  // app must recover from authoritative state without sending another move.
+  const beforeDisconnect = await startState()
+  let moves=0
+  await page.route('**/play/move',async route=>{
+    moves++
+    await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({detail:'保存失败'})})
+  })
+  await page.route('**/play/state',route=>route.fulfill({status:503,contentType:'application/json',body:'{}'}))
+  await page.keyboard.press('ArrowUp')
+  await page.locator('#recovery').getByText(/无法确认位置/).waitFor()
+  await page.keyboard.press('ArrowUp')
+  assert.equal(moves,1)
+  await page.unroute('**/play/state')
+  await page.locator('#refresh').click()
+  await page.waitForFunction(()=>document.querySelector('#result').textContent==='已读取确认位置')
+  assert.deepEqual(await startState(),beforeDisconnect)
+  await page.unroute('**/play/move')
+  assert.equal(await page.locator('#recovery').isVisible(),false)
+
+  await page.route('**/play/maps',route=>route.fulfill({status:503,contentType:'application/json',body:'{}'}))
+  await page.reload()
+  await page.locator('#enter-game').click()
+  await page.locator('#recovery').getByText(/无法加载世界/).waitFor()
+  await page.locator('#return-launch').click()
+  await page.locator('#launch[open]').waitFor()
+  await page.unroute('**/play/maps')
+  await page.locator('#enter-game').click()
+  await page.waitForFunction(()=>document.querySelector('#result').textContent==='已读取确认位置')
+  assert.deepEqual(await startState(),beforeDisconnect)
+  console.log('PASS. Launch, menu input isolation, honest panel states, persistent HUD, mouse route, failed load recovery and no replay after connectivity loss.')
+}
 try {
   const generation = await startServer()
   browser = await chromium.launch({
@@ -264,6 +335,7 @@ try {
   await openPage('S001',6,8,'/?scene=S002')
   const studyObjects = await canvas.getAttribute('data-objects')
   await screenshot('S001-study')
+  await verifyShell()
   await verifyProps()
   await walkTo(5,9)
   for (const wall of ['cut','transparent','hidden']) {

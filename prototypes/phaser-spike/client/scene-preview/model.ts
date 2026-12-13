@@ -39,6 +39,7 @@ export interface Config {
   reliefs?: Point[][]
   rug?: Point[]
 }
+export type RenderConfig = Omit<Config,'portals'> & {portals?: Pick<Portal,'threshold'|'outward'>[]}
 const int = (v: number) => Number.isInteger(v) && v >= -2147483648 && v <= 2147483647
 export const key = ([x,y]: Point) => `${x},${y}`
 export const project = ([x,y,z=0]: Point) => [32*(x-y),16*(x+y)-32*z]
@@ -71,7 +72,7 @@ export function sharedEdge([x,y]: Point,[nx,ny]: Point) {
   const j = Math.max(y,ny)
   return edgeKey([[x,j],[x+1,j]])
 }
-export function load(config: Config, definitions: Record<string,Definition>) {
+export function load(config: RenderConfig, definitions: Record<string,Definition>) {
   const {width:w,height:h} = config
   if (!int(w) || !int(h) || w<1 || h<1 || w*h>4096) throw Error('Invalid preview dimensions')
   const inside = (p: Point) => cell(p) && p[0]>=0 && p[0]<w && p[1]>=0 && p[1]<h

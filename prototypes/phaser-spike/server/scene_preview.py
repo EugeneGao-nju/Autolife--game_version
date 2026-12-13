@@ -86,21 +86,50 @@ def create_app(database: Path, static: Path | None = None):
         return dict(scene=scene, position=[x, y, 0], facing=facing, revision=revision,
                     generation=app.state.generation, writable=app.state.writable)
 
+    def current_row():
+        if not app.state.writable:
+            return initial
+        try:
+            with open_read(database) as db:
+                return read(db)
+        except (sqlite3.Error, ValueError) as error:
+            raise HTTPException(503, "无法读取试玩存档") from error
+
+    # Keep the unrestricted registry in-process. The browser can render the
+    # current scene and see nearby thresholds, never another scene's geometry
+    # or a portal's destination/landing before the server confirms entry.
+    map_by_id = {config["id"]: config for config in maps}
+    visible_fields = (
+        "id", "title", "width", "height", "floor", "spawn", "facing",
+        "door", "threshold", "obstacles", "decor", "furniture",
+        "wallLamps", "reliefs", "rug", "reserved",
+    )
+
     @app.get("/play/maps")
-    def map_registry(response: Response):
+    def current_map(response: Response):
         response.headers["Cache-Control"] = "no-store"
-        return {"scenes": maps}
+        config = map_by_id[current_row()[0]]
+        visible = {key: config[key] for key in visible_fields if key in config}
+        visible["portals"] = [
+            {"threshold": portal["threshold"], "outward": portal["outward"]}
+            for portal in config.get("portals", ())
+        ]
+        return {"scenes": [visible]}
+
+    @app.get("/play/panels")
+    def panel_status(response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        return {
+            "world": {"status": "unavailable", "detail": "世界地图未开放：缺少探索状态及授权地理数据。"},
+            "archive": {"status": "unavailable", "detail": "档案未开放：当前没有授权知识条目。"},
+            "records": {"status": "unavailable", "detail": "记录未开放：当前没有玩家可读的已结算事件。"},
+            "audio": {"status": "unavailable", "detail": "音频未接入；未使用未经核验的素材。"},
+        }
 
     @app.get("/play/state")
     def state(response: Response):
         response.headers["Cache-Control"] = "no-store"
-        if not app.state.writable:
-            return projection(initial)
-        try:
-            with open_read(database) as db:
-                return projection(read(db))
-        except (sqlite3.Error, ValueError) as error:
-            raise HTTPException(503, "无法读取试玩存档") from error
+        return projection(current_row())
 
     @app.post("/play/move")
     def move(action: Move):
