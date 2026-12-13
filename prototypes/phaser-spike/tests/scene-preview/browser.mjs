@@ -63,7 +63,7 @@ async function openPage(scene,x,y,route='/') {
   page.on('response',response=>{
     if (response.status()>=400 &&
         !(response.url()===base+'/play/move' && [409,503].includes(response.status())) &&
-        !(response.url()===base+'/play/state' && response.status()===503)) {
+        !([base+'/play/state',base+'/play/maps'].includes(response.url()) && response.status()===503)) {
       errors.push(response.url()+' '+response.status())
     }
   })
@@ -297,6 +297,7 @@ async function verifyShell() {
 
   // Inject a lost write response and one failed reconciliation read. The
   // app must recover from authoritative state without sending another move.
+  const beforeDisconnect = await startState()
   let moves=0
   await page.route('**/play/move',async route=>{
     moves++
@@ -310,10 +311,21 @@ async function verifyShell() {
   await page.unroute('**/play/state')
   await page.locator('#refresh').click()
   await page.waitForFunction(()=>document.querySelector('#result').textContent==='已读取确认位置')
-  assert.deepEqual(await startState(),{...before,revision:(await startState()).revision})
+  assert.deepEqual(await startState(),beforeDisconnect)
   await page.unroute('**/play/move')
   assert.equal(await page.locator('#recovery').isVisible(),false)
-  console.log('PASS. Launch, menu input isolation, honest panel states, persistent HUD, mouse route and no replay after connectivity loss.')
+
+  await page.route('**/play/maps',route=>route.fulfill({status:503,contentType:'application/json',body:'{}'}))
+  await page.reload()
+  await page.locator('#enter-game').click()
+  await page.locator('#recovery').getByText(/无法加载世界/).waitFor()
+  await page.locator('#return-launch').click()
+  await page.locator('#launch[open]').waitFor()
+  await page.unroute('**/play/maps')
+  await page.locator('#enter-game').click()
+  await page.waitForFunction(()=>document.querySelector('#result').textContent==='已读取确认位置')
+  assert.deepEqual(await startState(),beforeDisconnect)
+  console.log('PASS. Launch, menu input isolation, honest panel states, persistent HUD, mouse route, failed load recovery and no replay after connectivity loss.')
 }
 try {
   const generation = await startServer()
