@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width"
+  /><title>Autolife · 暮钟边境</title>
+  <link rel="stylesheet" href="/style.css" />
+  <header>
+    <strong>✥　AUTOLIFE</strong><span>暮钟边境　 /　 II</span>
+    <div id="location"></div>
+    <small id="clock"></small>
+  </header>
+  <main>
+    <aside>
+      <h3>Ⅰ　路径指引</h3>
+      <p id="guide"></p>
+      <div id="routes"></div>
+      <h3>Ⅱ　随身物资</h3>
+      <div id="bag"></div>
+      <p id="seeds"></p>
+    </aside>
+    <section>
+      <canvas></canvas>
+      <div id="target"></div>
+      <div id="status"></div>
+      <footer>
+        <div id="tools"></div>
+        <div id="hint"></div>
+      </footer>
+    </section>
+    <aside>
+      <h3>Ⅲ　营造许可</h3>
+      <div id="grant"></div>
+      <div id="meter"></div>
+      <h3>Ⅳ　部件目录</h3>
+      <div id="edit">
+        <p id="price"></p>
+        <button id="submit">确认 ↵</button><button id="cancel">取消 Esc</button
+        ><button id="undo">撤销 ^Z</button>
+      </div>
+      <div id="parts"></div>
+      <p>
+        单击地面寻路，方向键 / WASD 行走。选部件再点地块，支持多选 16 格。R
+        转向，移动请先点原件再点空位。
+      </p>
+    </aside>
+  </main>
+  <script type="module" src="/game.js"></script>
+</html>
