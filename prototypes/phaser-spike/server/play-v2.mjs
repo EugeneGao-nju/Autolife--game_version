@@ -61,7 +61,8 @@ createServer(async (req, res) => {
     res.end(JSON.stringify(data))
   }
   if (req.method === 'GET') {
-    if (req.url === '/state') return send({ ...view(state), catalog })
+    if (req.url === '/state')
+      return send({ ...view(state), catalog, navigation: 2 })
     if (req.url === '/trees.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript' })
       return res.end(treeSource)
@@ -101,10 +102,10 @@ createServer(async (req, res) => {
       if (body.length > 4096) throw Error('请求过大')
     }
     const a = JSON.parse(body)
-    const { s, message } = apply(state, a)
+    const { s, message, blockedDoor } = apply(state, a)
     if (req.url === '/preview') return send({ ok: true })
     commit(s, a)
-    send({ ...view(state), message })
+    send({ ...view(state), message, blockedDoor })
   } catch (e) {
     send({ ...view(state), error: e.code ? '写入失败' : e.message }, 409)
   }

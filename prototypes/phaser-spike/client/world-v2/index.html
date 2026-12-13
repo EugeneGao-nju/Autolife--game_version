@@ -6,13 +6,13 @@
   /><title>Autolife · 暮钟边境</title>
   <link rel="stylesheet" href="/style.css" />
   <header>
-    <strong>✥　AUTOLIFE</strong><span>暮钟边境　 /　 II</span>
+    <strong>✥　AUTOLIFE</strong><span>暮钟边境　 /　 II.1</span>
     <div id="location"></div>
     <small id="clock"></small>
   </header>
   <main>
     <aside>
-      <h3>Ⅰ　路径指引</h3>
+      <h3>Ⅰ　寻路到门口</h3>
       <p id="guide"></p>
       <div id="routes"></div>
       <h3>Ⅱ　随身物资</h3>
@@ -22,7 +22,10 @@
     <section>
       <canvas></canvas>
       <div id="target"></div>
-      <div id="status"></div>
+      <div id="travel" aria-live="polite">
+        <div id="status"></div>
+        <button id="primary" hidden></button>
+      </div>
       <footer>
         <div id="tools"></div>
         <div id="hint"></div>

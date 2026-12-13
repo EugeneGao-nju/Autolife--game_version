@@ -452,6 +452,10 @@ function interact(s, m, p, key) {
     return (dest.inside ? '进入 ' : '前往 ') + dest.name
   }
   check(inside(m, p) && !m.walls[p] && !m.closed[p])
+  if (k === '门') {
+    o.open = !o.open
+    return o.open ? '开门' : '关门'
+  }
   if (k === '井') {
     bag.水 = 3
     return '补满水桶'
@@ -495,10 +499,6 @@ function interact(s, m, p, key) {
     o.age = 0
     k === '灌木' ? bag.纤维++ : (bag[k] += 2)
     return '采收'
-  }
-  if (k === '门') {
-    o.open = !o.open
-    return o.open ? '开门' : '关门'
   }
   if (k === '灯') {
     o.lit = !o.lit
@@ -588,7 +588,8 @@ export function apply(current, a) {
   )
   const s = structuredClone(current),
     m = s.maps[s.map]
-  let message = '已保存'
+  let message = '已保存',
+    blockedDoor
   if (a.op === 'tool') {
     check(['斧', '火把', '水桶', '放木'].includes(a.tool))
     s.tool = a.tool
@@ -599,7 +600,8 @@ export function apply(current, a) {
     const blocked = path.findIndex((q) => !free(m, q))
     if (blocked > 0) {
       s.p = path[blocked - 1]
-      message = '门已关闭 · E 开门后继续寻路'
+      blockedDoor = path[blocked]
+      message = '路线受阻 · 门 (' + blockedDoor + ') 已关闭'
     } else s.p = a.p
   } else if (a.op === 'edit') message = edit(s, m, a)
   else if (a.op === 'undo') {
@@ -631,7 +633,7 @@ export function apply(current, a) {
     s.undo = null
   }
   s.rev++
-  return { s, message }
+  return { s, message, blockedDoor }
 }
 export function view(s) {
   const { map, p, rev, time, tier, tool, bag } = s,

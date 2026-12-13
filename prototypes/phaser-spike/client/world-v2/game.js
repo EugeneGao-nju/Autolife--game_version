@@ -65,39 +65,111 @@ function clear() {
   reason = ''
   token++
 }
+// Keep the interrupted walk in this tab only. Every step goes back through go/e.
+let journey
+function primary() {
+  if (kind || !world) return
+  if (journey && !selected) {
+    const { door, goal } = journey
+    if (world.m.items[door]?.open)
+      return {
+        op: 'go',
+        target: goal,
+        label: '继续寻路 · ' + destination(goal),
+      }
+    const open = world.actions.find((a) => a.op === 'e' && eq(a.target, door))
+    if (open) return open
+  }
+  const a = action('e')
+  if (!a) return
+  const gate = world.m.ports[a.target]
+  if (!gate) return a
+  return {
+    ...a,
+    label:
+      (world.m.inside
+        ? '离开 · 前往 '
+        : a.label.startsWith('进入')
+          ? '进入 '
+          : '前往 ') + gate.name,
+  }
+}
+function destination(p) {
+  return (
+    world.m.ports[p]?.name ||
+    Object.entries(world.m.spots).find(([, q]) => eq(p, q))?.[0] ||
+    String(p)
+  )
+}
+function executePrimary() {
+  const a = primary()
+  if (a) act(a.op, { p: a.target })
+}
+$('primary').onclick = executePrimary
 function action(op) {
   const priority = (a) =>
-    a.label.startsWith('灭火')
-      ? 4
-      : a.label === '补满水桶'
-        ? 3
-        : world.m.items[a.target] || world.m.ports[a.target]
-          ? 2
-          : 0
+    world.m.ports[a.target]
+      ? 6
+      : a.label === '开门'
+        ? 5
+        : a.label.startsWith('灭火')
+          ? 4
+          : a.label === '补满水桶'
+            ? 3
+            : world.m.items[a.target] || world.m.ports[a.target]
+              ? 2
+              : 0
   const options = world.actions
     .filter((a) => a.op === op)
     .sort((a, b) => priority(b) - priority(a))
   return (
     options.find((a) => eq(a.target, selected)) ||
-    options.find((a) => eq(a.target, hover)) ||
+    (op === 'q' && options.find((a) => eq(a.target, hover))) ||
     options[0]
   )
 }
 async function act(op, data = {}) {
   if (busy) return
   busy = true
+  $('status').textContent =
+    op === 'go' ? '寻路中 · ' + destination(data.p) : '正在确认…'
+  $('primary').disabled = true
   try {
     const next = await post('/act', { rev: world.rev, op, ...data })
+    const changedMap = next.map !== world.map
     world = next
+    if (next.error || changedMap) journey = undefined
+    else if (op === 'go')
+      journey = next.blockedDoor
+        ? { door: next.blockedDoor, goal: data.p }
+        : undefined
+    else if (
+      op !== 'tool' &&
+      !(op === 'e' && journey && eq(data.p, journey.door))
+    )
+      journey = undefined
     if (!next.error) {
       clear()
     }
-    $('status').textContent = next.error || next.message
+    $('status').textContent =
+      next.error ||
+      (journey
+        ? (world.m.items[journey.door]?.open
+            ? '门已开启'
+            : '门 (' + journey.door + ') 已关闭') +
+          ' · 目的地 ' +
+          destination(journey.goal)
+        : op === 'go' && world.m.ports[world.p]
+          ? '已到门口 · 确认后切换地图'
+          : changedMap
+            ? '已抵达 ' + world.m.name
+            : next.message)
     render()
   } catch {
     $('status').textContent = '连接中断 · 请刷新确认存档'
   } finally {
     busy = false
+    $('primary').disabled = false
   }
 }
 function button(parent, label, fn, cls = '') {
@@ -132,7 +204,7 @@ function render() {
     .join(' · ')
   $('guide').textContent =
     world.map === 'hall'
-      ? '从「庄园外围」出发。遇门按 E 开门，再次点目的地。到金色入口按 E 过门。'
+      ? '点「庄园外围」寻路。按画面下方按钮或 E 依次开门、继续寻路、切换地图。'
       : world.map === 'yard'
         ? '点击「庭院」后选小树，点身旁空格并回车。装备火把后仍需按 Q。用水桶按两次 E 灭火。'
         : '点地点寻路，金色门口按 E 进出。选中相邻目标后按提示键。'
@@ -161,7 +233,8 @@ function render() {
       act('go', { p: q }),
     )
     const small = document.createElement('small')
-    small.textContent = q.join(',')
+    small.textContent = portal ? '寻路 ›' : q.join(',')
+    b.title = '寻路到 ' + name + ' (' + q + ')'
     b.append(small)
   }
   for (const [key, g] of Object.entries(m.ports))
@@ -209,6 +282,8 @@ function submit() {
 $('submit').onclick = submit
 $('cancel').onclick = () => {
   clear()
+  journey = undefined
+  $('status').textContent = ''
   render()
 }
 $('undo').onclick = () => act('undo')
@@ -229,6 +304,7 @@ canvas.onmouseleave = () => {
   preview()
 }
 canvas.onclick = (e) => {
+  if (!world || busy) return
   const p = pick(e)
   if (kind) {
     if (kind === '移动' && !from) {
@@ -240,12 +316,14 @@ canvas.onclick = (e) => {
     preview()
   } else if (world.actions.some((a) => eq(a.target, p))) {
     selected = p
+    $('status').textContent = '已选目标 · ' + p
     paint()
   } else act('go', { p })
 }
 window.onkeydown = (e) => {
   if (!world || e.altKey || e.metaKey) return
-  const k = e.key.toLowerCase()
+  if (e.key === 'Enter' && e.target instanceof HTMLButtonElement) return
+  const k = e.code === 'KeyE' ? 'e' : e.key.toLowerCase()
   const delta = { w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] }[
     { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd' }[k] || k
   ]
@@ -258,6 +336,10 @@ window.onkeydown = (e) => {
       !catalog[world.m.items[p].k]?.pass
     ) {
       selected = p
+      $('status').textContent =
+        world.m.items[p].k === '门'
+          ? '门 (' + p + ') 已关闭'
+          : '前方有' + world.m.items[p].k
       paint()
       return
     }
@@ -278,8 +360,8 @@ window.onkeydown = (e) => {
     preview()
   }
   if (tools[+k - 1]) act('tool', { tool: tools[+k - 1] })
-  if (!kind && ['q', 'e'].includes(k) && action(k))
-    act(k, { p: action(k).target })
+  if (k === 'e') executePrimary()
+  if (!kind && k === 'q' && action(k)) act(k, { p: action(k).target })
 }
 function poly(fill, ...pts) {
   ctx.beginPath()
@@ -416,24 +498,16 @@ function paint() {
       ]
         .filter(Boolean)
         .join('　')
-  $('hint').textContent =
-    ['e', 'q']
-      .map((k) =>
-        action(k)
-          ? '[' +
-            k.toUpperCase() +
-            '] ' +
-            action(k).label +
-            ' ' +
-            action(k).target
-          : '',
-      )
-      .join('　')
-      .trim() ||
-    '四向相邻互动 · 室内禁火'.replace(
-      '室内禁火',
-      m.inside ? '室内禁火' : '火把须主动使用',
-    )
+  const next = primary()
+  $('primary').hidden = !next
+  const text = next ? '[E] ' + next.label + ' (' + next.target + ')' : ''
+  if ($('primary').textContent !== text) $('primary').textContent = text
+  const fire = action('q')
+  $('hint').textContent = fire
+    ? '[Q] 点燃 ' + fire.target
+    : m.inside
+      ? '室内禁火 · 四向相邻互动'
+      : '金色入口 · 靠近后确认通行'
   if (kind)
     $('hint').textContent =
       '已选 ' + cells.length + ' 格　·　点击增减　R 转向　↵ 提交　Esc 取消'
@@ -525,6 +599,14 @@ async function refresh() {
   try {
     const next = await fetch('/state').then((r) => r.json())
     if (busy || world?.rev !== rev) return
+    if (next.navigation !== 2) {
+      $('status').textContent = '服务端版本不匹配 · 请重启 V2 服务并刷新'
+      return
+    }
+    if (next.rev !== rev) {
+      journey = undefined
+      clear()
+    }
     catalog = next.catalog
     world = next
     if (next.rev !== rev) render()

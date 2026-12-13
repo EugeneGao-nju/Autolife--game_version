@@ -13,11 +13,17 @@ node server/play-v2.mjs
 
 ## 第一次游玩
 
-1. 左栏点庄园外围，角色沿四向路径到第一扇关闭的门前。按 E 开门，再点庄园外围，重复至金色地块。E 离开。入口两侧都可以按 E 返回。室内禁火。
+1. 左栏「庄园外围」负责寻路。角色到关闭的门前会停下并显示门坐标。点下方金色按钮或按 E，依次开门、继续寻路，重复至金色入口，再确认离开。门内外均可原路返回。拿水桶也可开门。Esc 取消路线，手动移动或刷新后可重新点目的地。室内禁火。
 2. 点庭院，右栏选小树，点角色左下方相邻格，回车。按 2 装备火把，出现 [Q] 点燃后才可用 Q。按 3 再按两次 E 灭火。水桶三份，井边 E 补满。相邻物件不止一个时，点选目标并核对下方坐标。
 3. 按 1，E 砍两下小树或五下大树，再 E 拾木。移除树桩，种玫瑰，浇水加快成熟。切回斧头按 E 收种。储物箱旁按 4 再 E 存木，切回 1 再 E 取木。工作台用两木制一板。
 4. 种树、种花、放椅子、造围栏、在聚落建住宅依次解锁 T1–T5。石堆可采。多格点击后回车一次提交，R 转向，Esc 取消，Ctrl+Z 补偿最近安全编辑。移动先点原件再点空位。建筑不可移动或撤销，清空后拆除。
 5. 点边境聚落后 E，选酒馆后 E。返回室外点预留地，在玩家右上方一格造住宅，默认门正好在脚下。E 进出。森林可从庄园或聚落进入，穿过森林到遗迹外围，再进内围。
+
+## II.1 过门修复
+
+e767f0d 新档停在 (9,16) 时，持水桶的 E 会对旁边空地浇水，持斧开门后再按 E 又会关门。II.1 让门先于浇水判定，单次寻路被关门截断时返回具体坐标，客户端保留路线并显示下一步。按钮和 E 共用同一动作。手动选中相邻目标仍可覆盖默认目标。关门、墙、权限、落点和路线继续由服务端校验。
+
+更新原工作树前停止原 Node 进程，保留 .work/world-v2/。切换到更新提交后按上方命令重启，强制刷新页面，检查左栏「寻路到门口」及 /state 的 navigation 字段为 2。SQLite 结构不变，旧存档无需重置。若工作树有本地修改，先保留修改，勿使用强制切换。NAV_ONLY 用全新合成存档和普通键鼠，覆盖水桶、门前阻挡、书房往返酒馆、森林两侧和遗迹双向路线。
 
 ## 结构与边界
 
@@ -28,12 +34,13 @@ node server/play-v2.mjs
 
 ## 复验
 
-在 prototypes/phaser-spike 中执行。Chromium 默认 /usr/bin/chromium，可设 CHROMIUM。浏览器用 3187 端口，截图在 .work/v2-*.png。旧版安装另见 ../scene-preview/README.md。
+在 prototypes/phaser-spike 中执行。Chromium 默认 /usr/bin/chromium，可设 CHROMIUM。完整浏览器回归用 3187 端口，独立寻路测试用 3188，截图在 .work/v2-*.png。旧版安装另见 ../scene-preview/README.md。
 
 ```sh
 npm --prefix client ci --cache "$PWD/.work/npm" --no-audit --no-fund
 node --test tests/world-v2.test.mjs
 node tests/world-v2-browser.mjs
+NAV_ONLY=1 node tests/world-v2-browser.mjs
 node --test tests/scene-preview/model.test.ts
 .venv/bin/python -B -m pytest -q -p no:cacheprovider tests --basetemp=.work/pytest-portal
 for mode in scene-preview grass-sandbox; do

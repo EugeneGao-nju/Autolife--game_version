@@ -1,16 +1,18 @@
+import { DatabaseSync } from 'node:sqlite'
 import { chromium } from '../client/node_modules/playwright/index.mjs'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
 import assert from 'node:assert/strict'
-const url = 'http://127.0.0.1:3187',
+const port = process.env.NAV_ONLY ? '3188' : '3187'
+const url = 'http://127.0.0.1:' + port,
   id = String(Date.now())
 let server, browser, page
 const state = () => fetch(url + '/state').then((res) => res.json())
 async function start() {
   server = spawn(process.execPath, ['server/play-v2.mjs'], {
     stdio: 'inherit',
-    env: { ...process.env, V2_TEST: id, PORT: '3187' },
+    env: { ...process.env, V2_TEST: id, PORT: port },
   })
   for (let i = 0; i < 100; i++) {
     if (server.exitCode !== null) throw Error('server stopped')
@@ -56,6 +58,63 @@ async function plot(k, x, y) {
 async function snap(name) {
   await page.screenshot({ path: '.work/v2-' + name + '.png' })
 }
+// Drive only visible controls. Observe the DOM and normal HTTP responses.
+async function navigation() {
+  const primary = page.locator('#primary')
+  const click = () => doAct(() => primary.click())
+  async function at(name) {
+    await page.locator('#location').filter({ hasText: name }).waitFor()
+    console.log(await page.locator('#location').innerText())
+  }
+  await at('暮钟庄园')
+  await press('s')
+  await press('w')
+  await press('3')
+  const first = await go('庄园外围')
+  assert.deepEqual(first.p, [9, 16])
+  assert.match(await primary.innerText(), /开门.*9,17/)
+  await page.keyboard.press('s')
+  await snap('door')
+  for (let n = 0; n < 5; n++) {
+    const label = await primary.innerText()
+    if (!label.includes('开门')) break
+    const open = n % 2 ? await press('e') : await click()
+    assert.equal(open.message, '开门')
+    assert.equal(open.bag.水, 3)
+    assert.match(await primary.innerText(), /继续寻路/)
+    if (n % 2) await click()
+    else await press('e')
+  }
+  assert.match(await primary.innerText(), /离开.*庄园外围/)
+  await snap('portal')
+  await click()
+  await at('庄园外围')
+  async function cross(name, key = false) {
+    await go(name)
+    assert.ok((await primary.innerText()).includes(name))
+    if (key) await press('e')
+    else await click()
+    await at(name)
+  }
+  await cross('边境聚落')
+  await cross('酒馆')
+  await snap('inn')
+  await press('e')
+  await at('边境聚落')
+  await cross('庄园外围', true)
+  await cross('暮钟庄园')
+  await cross('庄园外围', true)
+  await cross('边境森林')
+  await cross('遗迹外围', true)
+  await cross('遗迹内围')
+  await cross('遗迹外围', true)
+  await cross('边境森林')
+  await cross('边境聚落', true)
+  await cross('边境森林')
+  await cross('庄园外围', true)
+  await cross('暮钟庄园')
+  console.log('PASS navigation round trips')
+}
 try {
   await start()
   browser = await chromium.launch({
@@ -68,71 +127,87 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(url)
   await page.waitForSelector('#routes button')
-  await press('e')
-  await snap('hall')
-  for (let i = 0; i < 6; i++) {
-    const d = await go('庄园外围')
-    const next = await press('e')
-    if (next.map === 'yard') break
-    assert.equal(next.message, '开门')
+  if (process.env.NAV_ONLY) {
+    await navigation()
+    assert.deepEqual(errors, [])
+  } else {
+    await press('e')
+    await snap('hall')
+    for (let i = 0; i < 6; i++) {
+      const d = await go('庄园外围')
+      const next = await press('e')
+      if (next.map === 'yard') break
+      assert.equal(next.message, '开门')
+    }
+    assert.equal((await state()).map, 'yard')
+    await go('庭院')
+    await plot('小树', 0, 1)
+    await press('2')
+    assert.match(await page.locator('#hint').innerText(), /\[Q\] 点燃/)
+    await wait(1100)
+    assert.ok(!(await state()).m.items['48,46'].fire)
+    const fire = await press('q')
+    await snap('fire')
+    assert.equal(fire.m.items['48,46'].fire, 2)
+    await stop()
+    // Screenshot rendering can span live ticks. Compare the actual shutdown snapshot.
+    const db = new DatabaseSync('.work/world-v2/test-' + id + '.sqlite', {
+      readOnly: true,
+    })
+    const stopped = JSON.parse(
+      db.prepare('SELECT body FROM world WHERE id=1').get().body,
+    )
+    db.close()
+    await wait(2100)
+    const restored = await start()
+    assert.equal(restored.time, stopped.time)
+    assert.deepEqual(
+      restored.m.items['48,46'],
+      stopped.maps.yard.items['48,46'],
+    )
+    await page.reload()
+    await page.waitForSelector('#routes button')
+    await press('3')
+    await press('e')
+    const wet = await press('e')
+    assert.equal(wet.bag.水, 1)
+    assert.equal(wet.m.items['48,46'].fire, 0)
+    await press('1')
+    await press('e')
+    await press('e')
+    assert.equal((await press('e')).bag.木, 10)
+    await plot('拆除', 0, 1)
+    await plot('玫瑰', 0, 1)
+    await press('3')
+    await press('e')
+    await plot('椅', 2, 1)
+    await plot('围栏', 4, 1)
+    await go('边境聚落')
+    await press('e')
+    await go('酒馆')
+    assert.match((await press('e')).map, /house/)
+    assert.equal((await press('e')).map, 'town')
+    await go('预留地')
+    await plot('住宅', 0, -1)
+    await snap('town')
+    const home = await press('e')
+    assert.match(home.map, /house/)
+    assert.equal((await press('e')).map, 'town')
+    await plot('拆除', 0, -1)
+    await go('边境森林')
+    assert.equal((await press('e')).map, 'wood')
+    await go('空地')
+    await plot('大树', 1, 0)
+    await plot('拆除', 1, 0)
+    await go('遗迹外围')
+    await press('e')
+    await go('遗迹内围')
+    assert.equal((await press('e')).map, 'vault')
+    assert.deepEqual(errors, [])
+    console.log(
+      'PASS Chromium hall → yard, Q, restart, water, wood, gardening, T5, inn, build/enter/remove, forest → vault',
+    )
   }
-  assert.equal((await state()).map, 'yard')
-  await go('庭院')
-  await plot('小树', 0, 1)
-  await press('2')
-  assert.match(await page.locator('#hint').innerText(), /\[Q\] 点燃/)
-  await wait(1100)
-  assert.ok(!(await state()).m.items['48,46'].fire)
-  const fire = await press('q')
-  await snap('fire')
-  assert.equal(fire.m.items['48,46'].fire, 2)
-  await stop()
-  await wait(2100)
-  const restored = await start()
-  assert.equal(restored.time, (await state()).time)
-  assert.ok(restored.time - fire.time <= 3)
-  await page.reload()
-  await page.waitForSelector('#routes button')
-  await press('3')
-  await press('e')
-  const wet = await press('e')
-  assert.equal(wet.bag.水, 1)
-  assert.equal(wet.m.items['48,46'].fire, 0)
-  await press('1')
-  await press('e')
-  await press('e')
-  assert.equal((await press('e')).bag.木, 10)
-  await plot('拆除', 0, 1)
-  await plot('玫瑰', 0, 1)
-  await press('3')
-  await press('e')
-  await plot('椅', 2, 1)
-  await plot('围栏', 4, 1)
-  await go('边境聚落')
-  await press('e')
-  await go('酒馆')
-  assert.match((await press('e')).map, /house/)
-  assert.equal((await press('e')).map, 'town')
-  await go('预留地')
-  await plot('住宅', 0, -1)
-  await snap('town')
-  const home = await press('e')
-  assert.match(home.map, /house/)
-  assert.equal((await press('e')).map, 'town')
-  await plot('拆除', 0, -1)
-  await go('边境森林')
-  assert.equal((await press('e')).map, 'wood')
-  await go('空地')
-  await plot('大树', 1, 0)
-  await plot('拆除', 1, 0)
-  await go('遗迹外围')
-  await press('e')
-  await go('遗迹内围')
-  assert.equal((await press('e')).map, 'vault')
-  assert.deepEqual(errors, [])
-  console.log(
-    'PASS Chromium hall → yard, Q, restart, water, wood, gardening, T5, inn, build/enter/remove, forest → vault',
-  )
 } finally {
   await browser?.close()
   await stop()

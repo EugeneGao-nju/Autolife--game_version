@@ -125,7 +125,7 @@ footer {
   border-top: 1px solid #76654d;
 }
 #target,
-#status {
+#travel {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
@@ -140,11 +140,11 @@ footer {
 #target {
   top: 15px;
 }
-#status {
+#travel {
   bottom: 102px;
   color: #f5dda9;
 }
-#status:empty {
+#travel:has(#status:empty):has(button[hidden]) {
   display: none;
 }
 @media (max-width: 1050px) {
@@ -179,4 +179,22 @@ meter::-webkit-meter-optimum-value {
   border-left: 2px solid #a4865f;
   padding-left: 9px;
   color: #ddc598;
+}
+
+#primary {
+  pointer-events: auto;
+  background: #e6c58d;
+  color: #191a1a;
+  font-weight: bold;
+  padding: 6px 16px;
+}
+#primary:hover {
+  background: #ffe8ba;
+}
+#routes button {
+  gap: 4px;
+  align-items: center;
+}
+#routes small {
+  white-space: nowrap;
 }
