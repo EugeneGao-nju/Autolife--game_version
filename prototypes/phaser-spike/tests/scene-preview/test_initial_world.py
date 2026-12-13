@@ -4,6 +4,7 @@ import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from urllib.request import urlopen
 
 from server.scene_preview import APPLICATION_ID, ROOT, VERSION, create_app
 from server.preview_maps import load_maps
@@ -54,7 +55,8 @@ def test_full_initial_world(tmp_path):
     assert len(names) == 19 and len(expected) == 42
     db = tmp_path / "full.sqlite3"
     with live_client(create_app(db)) as client:
-        scenes = {scene["id"]: scene for scene in client.get("/play/maps").json()["scenes"]}
+        _, registry = load_maps(ROOT / "assets/scene-preview")
+        scenes = {scene["id"]: scene for scene in registry}
         assert {key: scene["title"] for key, scene in scenes.items()} == names
         portals = {(key, door["target"]): door for key, scene in scenes.items() for door in scene["portals"]}
         assert set(portals) == expected
@@ -80,6 +82,16 @@ def test_full_initial_world(tmp_path):
             nonlocal snapshot
             visited.add(scene_id)
             room = scenes[scene_id]
+            with urlopen(client.url + "/play/maps?scene=S019", timeout=3) as response:
+                assert response.headers["cache-control"] == "no-store"
+                visible, = json.load(response)["scenes"]
+            assert visible["id"] == scene_id
+            assert visible["title"] == room["title"]
+            assert "futureArrival" not in visible and "futureEnd" not in visible
+            assert visible["portals"] == [
+                {"threshold": item["threshold"], "outward": item["outward"]}
+                for item in room["portals"]
+            ]
             for marker in room.get("reserved", []):
                 x, y, _ = marker["at"]
                 snapshot = walk(client, snapshot, marker["at"], room)
@@ -137,3 +149,13 @@ def test_missing_group_leaves_unpaired_door_sealed(tmp_path):
     door_key = tuple(missing["threshold"][:2]), DELTAS[missing["outward"]]
     assert door_key not in rooms["S003"].exits
     assert all(portal["target"] != "S007" for scene in maps for portal in scene["portals"])
+
+
+def test_preview_panels_are_explicitly_unavailable(tmp_path):
+    with live_client(create_app(tmp_path / "panels.sqlite3")) as client:
+        with urlopen(client.url + "/play/panels", timeout=3) as response:
+            assert response.headers["cache-control"] == "no-store"
+            panels = json.load(response)
+        assert set(panels) == {"world", "archive", "records", "audio"}
+        assert all(set(value) == {"status", "detail"} for value in panels.values())
+        assert all(value["status"] == "unavailable" for value in panels.values())

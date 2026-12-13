@@ -8,18 +8,20 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <main>
+  <main id="game-shell">
     <header>
       <div>
         <p class="brand">AUTOLIFE / 首期世界试玩</p>
         <h1 id="title">正在读取试玩存档</h1>
       </div>
       <div class="controls">
-        <button id="refresh" type="button">重新同步位置</button>
+        <span id="connection" role="status">连接中</span>
+        <button id="open-menu" type="button" aria-haspopup="dialog">菜单 <kbd>M</kbd></button>
       </div>
     </header>
     <section aria-label="等距场景">
       <div id="view"></div>
+      <aside id="recovery" hidden aria-label="连接恢复"><p id="recovery-status"></p><button id="refresh" type="button">重新连接</button><button id="return-launch" type="button">返回起始页</button></aside>
       <div class="toolbar">
         <label>前墙
           <select id="wall">
@@ -32,8 +34,13 @@
           <select id="camera">
             <option value="default">全景</option>
             <option value="zoom">放大 ×2</option>
+            <option value="follow">跟随角色</option>
           </select>
         </label>
+        <label>地图点击
+          <select id="click-mode"><option value="inspect">查看格子</option><option value="route">步行寻路</option></select>
+        </label>
+        <button id="reset-camera" type="button">复位镜头</button>
         <output id="position"></output>
         <output id="picked"></output>
         <output id="result" aria-live="polite"></output>
@@ -43,7 +50,7 @@
       <ul id="exits" aria-label="场景出入口"></ul>
     </section>
     <footer>
-      <p>方向键 / WASD 移动 · 靠近书架或台灯后按 E 或点击物件</p>
+      <p>方向键 / WASD 移动 · E / 点击物件互动 · M 打开菜单 · 右键拖动镜头</p>
       <p>站上门槛后朝门外再走一格。重新打开会恢复已确认的位置。</p>
     </footer>
   </main>
@@ -52,6 +59,36 @@
     <p>《雨夜守灯记》</p>
     <p>旅人把湿手套搁在窗边。守灯人添了半匙油，说等雨小些，再把门闩拨开。</p>
     <button id="close-shelf" type="button" autofocus>关闭</button>
+  </dialog>
+  <dialog id="launch" aria-labelledby="launch-title">
+    <div class="launch-art" aria-hidden="true"></div>
+    <div class="launch-content">
+      <p class="brand">AUTOLIFE / FRONTIER</p>
+      <h2 id="launch-title">边境领地</h2>
+      <p>从庄园出发，沿着你选择的方向探索。</p>
+      <button id="enter-game" type="button" autofocus>进入世界</button>
+    </div>
+  </dialog>
+  <dialog id="front-menu" aria-labelledby="menu-title">
+    <header class="menu-header"><div><p class="brand">AUTOLIFE / FIELD TERMINAL</p><h2 id="menu-title">探索终端</h2></div><button id="close-menu" type="button" autofocus>返回探索 <kbd>Esc</kbd></button></header>
+    <div class="menu-layout">
+      <nav aria-label="功能" class="menu-nav">
+        <button type="button" data-panel="world" aria-controls="panel-world" aria-pressed="true">01 世界</button>
+        <button type="button" data-panel="archive" aria-controls="panel-archive" aria-pressed="false">02 档案</button>
+        <button type="button" data-panel="records" aria-controls="panel-records" aria-pressed="false">03 记录</button>
+        <button type="button" data-panel="settings" aria-controls="panel-settings" aria-pressed="false">04 系统</button>
+      </nav>
+      <div class="menu-body">
+        <section id="panel-world"><h3>世界地图</h3><p data-panel-status="world" role="status">读取功能状态中</p></section>
+        <section id="panel-archive" hidden><h3>世界档案</h3><p data-panel-status="archive" role="status">读取功能状态中</p></section>
+        <section id="panel-records" hidden><h3>世界记录</h3><p data-panel-status="records" role="status">读取功能状态中</p></section>
+        <section id="panel-settings" hidden><h3>系统设置</h3>
+          <label>HUD <select id="hud-setting"><option value="standard">标准</option><option value="immersive">沉浸</option></select></label>
+          <p>固定键位：WASD / 方向键移动，E 交互，M 菜单，Esc 返回。</p>
+          <p data-panel-status="audio" role="status">读取音频状态中</p>
+        </section>
+      </div>
+    </div>
   </dialog>
   <script type="module" src="./main.ts"></script>
 </body>

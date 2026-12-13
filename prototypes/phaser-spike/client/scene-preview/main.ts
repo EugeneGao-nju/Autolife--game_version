@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
-import data from '../../assets/scene-preview/scenes.json'
-import {key,load,pick,project,studyProp,worldPointer,type Config,type MapPreview,type Point,type StudyProp} from './model.ts'
+import {objects,palette,wall} from '../../assets/scene-preview/scenes.json'
+import {installShell} from './shell.ts'
+import {directions,key,load,pick,project,studyProp,worldPointer,type MapPreview,type RenderConfig,type Point,type StudyProp} from './model.ts'
 import {order} from './depth.ts'
 import {actorPart,furniturePart,furnitureTextures,hits,paintFloor,wallPart,type DrawPart} from './art.ts'
 
@@ -19,6 +20,9 @@ const shelf = document.querySelector<HTMLDialogElement>('#shelf')!
 const closeShelf = document.querySelector<HTMLButtonElement>('#close-shelf')!
 const propNames: Record<StudyProp,string> = {shelf:'查看书架',lamp:'切换台灯（临时灯效）'}
 const exits = document.querySelector('#exits')!
+const view = document.querySelector<HTMLElement>('#view')!
+const clickMode = document.querySelector<HTMLSelectElement>('#click-mode')!
+const resetCamera = document.querySelector<HTMLButtonElement>('#reset-camera')!
 const arrows = {'+X':'→','-X':'←','+Y':'↓','-Y':'↑'}
 interface Snapshot {
   scene: string
@@ -40,7 +44,10 @@ const keys: Record<string,Point> = {
   ArrowLeft:[-1,0], a:[-1,0], ArrowRight:[1,0], d:[1,0]
 }
 class Preview extends Phaser.Scene {
-  private maps = new Map<string,MapPreview>()
+  private routeVersion = 0
+  private pan: Point = [0,0]
+  private drag?: {pointer: number; x: number; y: number}
+  private shell!: ReturnType<typeof installShell>
   private map!: MapPreview
   private state?: Snapshot
   private pending = false
@@ -60,19 +67,47 @@ class Preview extends Phaser.Scene {
 
   create() {
     this.game.canvas.tabIndex = 0
+    this.shell = installShell(this.game.canvas,()=>{this.routeVersion++},()=>this.refresh())
+    resetCamera.addEventListener('click',()=>{
+      this.pan = [0,0]
+      cameraSelect.value = 'default'
+      if (this.state) this.applyCamera()
+      this.game.canvas.focus({preventScroll:true})
+    })
+    const canvas = this.game.canvas
+    canvas.addEventListener('contextmenu',event=>event.preventDefault())
+    canvas.addEventListener('pointerdown',event=>{
+      if (event.button!==2 || !this.state || this.shell.modalOpen()) return
+      this.drag = {pointer:event.pointerId,x:event.clientX,y:event.clientY}
+      canvas.setPointerCapture(event.pointerId)
+    })
+    canvas.addEventListener('pointermove',event=>{
+      const drag = this.drag
+      if (!drag || drag.pointer!==event.pointerId || this.shell.modalOpen()) return
+      const rect = canvas.getBoundingClientRect()
+      if (!rect.width || !rect.height) return
+      this.pan[0] -= (event.clientX-drag.x)*viewport[0]/rect.width/this.zoom
+      this.pan[1] -= (event.clientY-drag.y)*viewport[1]/rect.height/this.zoom
+      drag.x=event.clientX; drag.y=event.clientY
+      this.applyCamera()
+    })
+    const stopDrag = ()=>{this.drag=undefined}
+    canvas.addEventListener('pointerup',stopDrag)
+    canvas.addEventListener('pointercancel',stopDrag)
+    canvas.addEventListener('lostpointercapture',stopDrag)
     refreshButton.addEventListener('click',()=>{
       this.game.canvas.focus({preventScroll:true})
       void this.refresh()
     })
     wallSelect.addEventListener('change',()=>{ if (this.state) this.drawActor() })
-    cameraSelect.addEventListener('change',()=>{ if (this.state) this.applyCamera() })
+    cameraSelect.addEventListener('change',()=>{ this.pan=[0,0]; if (this.state) this.applyCamera() })
     closeShelf.addEventListener('click',()=>shelf.close())
     shelf.addEventListener('close',()=>this.game.canvas.focus({preventScroll:true}))
     this.game.canvas.addEventListener('click',event=>{
-      if (this.state && !shelf.open) this.selectCell(event)
+      if (this.state && !shelf.open && !this.shell.modalOpen()) this.selectCell(event)
     })
     window.addEventListener('keydown',event=>{
-      if (shelf.open || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+      if (shelf.open || this.shell.modalOpen() || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
       if (event.target instanceof HTMLElement && event.target.closest('button,select,input')) return
       const pressed = event.key.length===1 ? event.key.toLowerCase() : event.key
       if (pressed==='e') {
@@ -83,7 +118,7 @@ class Preview extends Phaser.Scene {
       const delta = keys[pressed]
       if (!delta) return
       event.preventDefault()
-      if (!event.repeat) void this.move(delta)
+      if (!event.repeat) {this.routeVersion++; void this.move(delta)}
     })
     void this.refresh()
   }
@@ -92,18 +127,14 @@ class Preview extends Phaser.Scene {
     if (this.pending) return
     this.pending = true
     try {
-      if (!this.maps.size) {
-        const response = await fetch('/play/maps', {cache:'no-store', signal:AbortSignal.timeout(5000)})
-        if (!response.ok) throw Error('无法读取场景')
-        const {scenes}: {scenes: Config[]} = await response.json()
-        this.maps = new Map(scenes.map(config=>[config.id,load(config,data.objects)]))
-      }
-      const snapshot = await readState()
-      this.render(snapshot)
-      result.textContent = snapshot.writable ? '已读取确认位置' : '试玩存档不可用 · 只读起点'
+      await this.render(await readState())
+      const message = this.state?.writable ? '已读取确认位置' : '试玩存档不可用 · 只读起点'
+      result.textContent = message
+      this.shell.connected(!!this.state?.writable)
     } catch {
       this.needsRefresh = true
       result.textContent = '无法读取试玩存档 · 请重新同步'
+      this.shell.failed('无法加载世界。请重新连接，或返回起始页。')
     } finally {
       this.pending = false
     }
@@ -123,9 +154,9 @@ class Preview extends Phaser.Scene {
         })
         if (response.ok) {
           const snapshot: Snapshot = await response.json()
-          this.render(snapshot)
+          await this.render(snapshot)
           result.textContent = snapshot.scene === previous.scene ? '移动成功' : '已通过门'
-          return
+          return true
         }
         const failure = await response.json()
         if (response.status === 409 && ['场景边界','家具阻挡'].includes(failure.detail)) {
@@ -137,20 +168,34 @@ class Preview extends Phaser.Scene {
         // A lost response can still represent a committed move. Read before accepting more input.
       }
       try {
-        this.render(await readState())
+        await this.render(await readState())
         result.textContent = reason+'已同步确认位置'
+        this.shell.connected(!!this.state?.writable)
       } catch {
         this.needsRefresh = true
         result.textContent = reason+'无法确认位置 · 请重新同步'
+        this.shell.failed('无法确认位置。未重发移动，请重连读取存档。')
       }
     } finally {
       this.pending = false
     }
   }
 
-  private render(snapshot: Snapshot) {
-    const sceneChanged = this.state?.scene !== snapshot.scene
-    if (sceneChanged) this.loadScene(snapshot.scene)
+  private async render(snapshot: Snapshot) {
+    const previous = this.state
+    const sceneChanged = previous?.scene !== snapshot.scene
+    if (sceneChanged || !this.map) {
+      const response = await fetch('/play/maps', {cache:'no-store',signal:AbortSignal.timeout(5000)})
+      if (!response.ok) throw Error('无法读取当前场景')
+      const {scenes}: {scenes: RenderConfig[]} = await response.json()
+      if (scenes.length!==1 || scenes[0].id!==snapshot.scene) throw Error('场景状态已变化')
+      this.loadScene(load(scenes[0],objects))
+      if (previous) {
+        view.dataset.transition = 'true'
+        view.addEventListener('animationend',()=>{delete view.dataset.transition},{once:true})
+        window.setTimeout(()=>{delete view.dataset.transition},250)
+      }
+    }
     this.state = snapshot
     this.needsRefresh = false
     if (sceneChanged && !this.map.config.door) this.applyCamera()
@@ -195,9 +240,9 @@ class Preview extends Phaser.Scene {
     }
   }
 
-  private loadScene(scene: string) {
-    const map = this.maps.get(scene)
-    if (!map) throw Error('未登记场景')
+  private loadScene(map: MapPreview) {
+    this.pan=[0,0]
+    this.drag=undefined
     this.children.removeAll(true)
     this.map = map
     const {config} = this.map
@@ -206,7 +251,7 @@ class Preview extends Phaser.Scene {
     exits.replaceChildren()
     for (const portal of config.portals ?? []) {
       const line = document.createElement('li')
-      line.textContent = `${this.maps.get(portal.target)?.config.title ?? portal.target} · (${portal.threshold.slice(0,2).join(', ')}) ${arrows[portal.outward]}`
+      line.textContent = `可通行出口 · (${portal.threshold.slice(0,2).join(', ')}) ${arrows[portal.outward]}`
       exits.append(line)
     }
     for (const marker of config.reserved ?? []) {
@@ -219,11 +264,11 @@ class Preview extends Phaser.Scene {
     cameraSelect.value = 'default'
     this.game.canvas.dataset.scene = config.id
     this.game.canvas.setAttribute('aria-label',config.title+'等距试玩')
-    paintFloor(this.add.graphics().setDepth(-3),this.map,data.palette)
+    paintFloor(this.add.graphics().setDepth(-3),this.map,palette)
     this.marker = this.add.graphics().setDepth(-2)
     this.shadow = this.add.graphics().setDepth(-1)
-    this.staticParts = this.map.edges.map(edge=>wallPart(this.add.graphics(),edge,this.map,data.palette,data.wall))
-    this.staticParts.push(...this.map.parts.map(part=>furniturePart(this,part,data.palette,this.lampOn)))
+    this.staticParts = this.map.edges.map(edge=>wallPart(this.add.graphics(),edge,this.map,palette,wall))
+    this.staticParts.push(...this.map.parts.map(part=>furniturePart(this,part,palette,this.lampOn)))
     this.actor = this.add.graphics()
     this.applyCamera()
   }
@@ -233,19 +278,21 @@ class Preview extends Phaser.Scene {
     const [x,y] = project([(width-1)/2,(height-1)/2])
     const expanded = !this.map.config.door
     const fit = expanded ? Math.min(1, 900/(32*(width+height)), 445/(16*(width+height)+64)) : 1
-    this.zoom = cameraSelect.value==='zoom' ? 2 : fit
-    this.center = this.zoom===2
+    const follow = cameraSelect.value==='follow'
+    this.zoom = cameraSelect.value==='zoom' ? 2 : follow ? Math.max(fit,1) : fit
+    const base = follow && this.state ? project(this.state.position) : this.zoom===2
       ? expanded && this.state ? project(this.state.position) : [x+24,y+18]
       : [x,y-28]
+    this.center = [base[0]+this.pan[0],base[1]+this.pan[1]]
     this.cameras.main.setZoom(this.zoom).centerOn(this.center[0],this.center[1])
   }
 
   private drawActor() {
     const {position:at,facing} = this.state!
-    if (!this.map.config.door && this.zoom===2) this.applyCamera()
+    if (cameraSelect.value==='follow' || !this.map.config.door && this.zoom===2) this.applyCamera()
     position.textContent = `位置 (${at.join(', ')}) · ${facing}`
     this.actor.clear()
-    const actor = actorPart(this.actor,at,facing,data.palette)
+    const actor = actorPart(this.actor,at,facing,palette)
     const [x,y] = project(at)
     this.shadow.clear().fillStyle(0x101013,.5).fillEllipse(x,y,21,9)
     const sorted = order([...this.staticParts,actor],`${this.map.config.id} 45° procedural-v1`)
@@ -280,11 +327,37 @@ class Preview extends Phaser.Scene {
     this.marker.lineStyle(2,0xe1b66d,.9).strokePoints([
       {x,y:y-15},{x:x+30,y},{x,y:y+15},{x:x-30,y}
     ],true)
+    if (clickMode.value==='route' && event instanceof PointerEvent && event.pointerType==='mouse') void this.walk(p)
+  }
+
+  private async walk(to: Point) {
+    if (!this.state?.writable || this.needsRefresh || this.pending) return
+    const version = ++this.routeVersion
+    const origin = this.state.position
+    const scene = this.state.scene
+    const frontier: {at: Point; path: Point[]}[] = [{at:origin,path:[]}]
+    const seen = new Set([key(origin)])
+    for (const {at,path} of frontier) {
+      if (key(at)===key(to)) {
+        for (const delta of path) {
+          if (version!==this.routeVersion || this.shell.modalOpen() || shelf.open || this.state?.scene!==scene) return
+          if (!await this.move(delta)) return
+        }
+        return
+      }
+      for (const delta of directions) {
+        const next = [at[0]+delta[0],at[1]+delta[1],0]
+        if (seen.has(key(next)) || this.map.rejection(at,next)) continue
+        seen.add(key(next))
+        frontier.push({at:next,path:[...path,delta]})
+      }
+    }
+    feedback.textContent = '该格不可到达'
   }
 }
 
 new Phaser.Game({
   type: Phaser.CANVAS, parent:'view', width:viewport[0], height:viewport[1],
-  backgroundColor:data.palette.background, pixelArt:true, roundPixels:true,
+  backgroundColor:palette.background, pixelArt:true, roundPixels:true,
   audio:{noAudio:true}, scene:[Preview]
 })
