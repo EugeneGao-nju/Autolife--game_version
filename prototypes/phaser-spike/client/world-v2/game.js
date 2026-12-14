@@ -227,6 +227,11 @@ function render() {
     '" max="' +
     total +
     '"></meter>'
+  if (world.zero) {
+    $('meter').textContent = '自由建造 · 数量不限 · 材料不限'
+    $('guide').textContent = '只读观察，镜头跟随最近一次建造。'
+    $('grant').textContent = '聚落 · 全部建造等级已开放'
+  }
   for (const id of ['routes', 'parts', 'tools']) $(id).replaceChildren()
   function route(name, q, portal) {
     const b = button('routes', (portal ? '◇ ' : '') + name, () =>
@@ -291,7 +296,7 @@ function pick(e) {
   const b = canvas.getBoundingClientRect(),
     x = (e.clientX - b.left - b.width / 2) / 64,
     y = (e.clientY - b.top - b.height / 2) / 32
-  return [Math.round(world.p[0] + x + y), Math.round(world.p[1] + y - x)]
+  return [Math.round((world.camera ?? world.p)[0] + x + y), Math.round((world.camera ?? world.p)[1] + y - x)]
 }
 canvas.onmousemove = (e) => {
   if (world && !eq(hover, pick(e))) {
@@ -465,7 +470,8 @@ function item(o) {
 }
 function paint() {
   if (!world) return
-  const { p, m, time } = world
+  const { m, time } = world
+  const p = world.camera ?? world.p
   const W = (canvas.width = canvas.clientWidth),
     H = (canvas.height = canvas.clientHeight)
   const night = time % 600 >= 400
@@ -569,7 +575,7 @@ function paint() {
       ctx.restore()
     }
     if (m.ports[q] && !eq(q, p)) label('◇ ' + m.ports[q].name, -16)
-    if (eq(q, p)) {
+    if (!world.zero && eq(q, p)) {
       tile('#f6dba354')
       poly('#812e38', [-14, 2], [0, -37], [14, 2], [0, 8])
       poly('#ddaf74', [0, -32], [4, -5], [0, 4], [-4, -5])
@@ -611,6 +617,7 @@ async function refresh() {
     world = next
     if (next.rev !== rev) render()
     else paint()
+    if (world.zero) $('status').textContent = '0 的实验世界 · 只读观察 · 第 ' + world.rev + ' 次变更'
   } catch {
     $('status').textContent = '暂时离线'
   }

@@ -4,6 +4,10 @@ import { createServer } from 'node:http'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { initial, apply, tick, view, catalog } from './world-v2.mjs'
 
+import { createInterface } from 'node:readline'
+import { enableCreative, experiment, handle } from './zero-v2.mjs'
+
+const zero = process.env.V2_ZERO === '1'
 const root = new URL('../', import.meta.url)
 const treeSource = stripTypeScriptTypes(
   readFileSync(new URL('client/grass-sandbox/trees.ts', root), 'utf8'),
@@ -13,8 +17,8 @@ mkdirSync(dir, { recursive: true })
 const db = new DatabaseSync(
   new URL(
     /^\d+$/.test(process.env.V2_TEST)
-      ? 'test-' + process.env.V2_TEST + '.sqlite'
-      : 'frontier-v2.sqlite',
+      ? (zero ? 'zero-test-' : 'test-') + process.env.V2_TEST + '.sqlite'
+      : zero ? 'zero-v2.sqlite' : 'frontier-v2.sqlite',
     dir,
   ),
 )
@@ -24,7 +28,8 @@ db.exec(
 const save = db.prepare('INSERT OR REPLACE INTO world VALUES(1,?)')
 let state =
   JSON.parse(db.prepare('SELECT body FROM world').get()?.body ?? 'null') ??
-  initial()
+  (zero ? experiment() : initial())
+if (zero) enableCreative(state)
 save.run(JSON.stringify(state))
 function commit(s, a) {
   db.exec('BEGIN IMMEDIATE')
@@ -35,6 +40,7 @@ function commit(s, a) {
         s.rev,
         s.time,
         JSON.stringify({
+          ...(zero ? { source: 'zero-channel' } : {}),
           command: a,
           map: state.map,
           issuedAt: state.time,
@@ -49,6 +55,11 @@ function commit(s, a) {
     throw e
   }
 }
+if (zero) {
+  createInterface({ input: process.stdin }).on('line', line => {
+    console.log(JSON.stringify(handle(state, line, commit)))
+  })
+}
 setInterval(() => {
   const s = structuredClone(state)
   tick(s)
@@ -62,7 +73,7 @@ createServer(async (req, res) => {
   }
   if (req.method === 'GET') {
     if (req.url === '/state')
-      return send({ ...view(state), catalog, navigation: 2 })
+      return send({ ...view(state), zero, camera: state.camera, catalog, navigation: 2 })
     if (req.url === '/trees.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript' })
       return res.end(treeSource)
@@ -89,7 +100,7 @@ createServer(async (req, res) => {
     return res.end(readFileSync(new URL('client/world-v2/' + file, root)))
   }
   if (
-    req.method !== 'POST' ||
+    zero || req.method !== 'POST' ||
     !['/act', '/preview'].includes(req.url) ||
     req.headers['content-type'] !== 'application/json'
   )

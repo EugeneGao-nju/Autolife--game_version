@@ -276,9 +276,9 @@ function used(m) {
 export function capacity(s) {
   return [
     used(s.maps[s.map]),
-    Math.floor(600 * 1.2 ** s.tier),
+    s.grant.creative ? Infinity : Math.floor(600 * 1.2 ** s.tier),
     vals(s.maps).reduce((n, m) => n + used(m), 0),
-    Math.floor(3000 * 1.25 ** s.tier),
+    s.grant.creative ? Infinity : Math.floor(3000 * 1.25 ** s.tier),
   ]
 }
 function edit(s, m, a) {
@@ -287,8 +287,8 @@ function edit(s, m, a) {
   )
   if (a.kind === '移动') point(a.from)
   check(
-    Array.isArray(a.cells) && a.cells.length >= 1 && a.cells.length <= 16,
-    '每笔限 1–16 格',
+    Array.isArray(a.cells) && a.cells.length >= 1 && (s.grant.creative || a.cells.length <= 16),
+    s.grant.creative ? '请选择地块' : '每笔限 1–16 格',
   )
   check(Number.isInteger(a.r) && a.r >= 0 && a.r < 4)
   const before = {
@@ -340,7 +340,7 @@ function edit(s, m, a) {
           delete s.maps[old.room]
           delete m.ports[near(p)[old.r]]
         }
-        for (const [key, n] of Object.entries(d.recipe))
+        for (const [key, n] of Object.entries(s.grant.creative ? {} : d.recipe))
           s.bag[key] += Math.floor(n * 0.7)
         delete m.items[p]
       } else {
@@ -354,7 +354,7 @@ function edit(s, m, a) {
           m.items[p] = { ...m.items[a.from], p, r: a.r }
           delete m.items[a.from]
         } else {
-          for (const [key, n] of Object.entries(d.recipe)) {
+          for (const [key, n] of Object.entries(s.grant.creative ? {} : d.recipe)) {
             check(s.bag[key] >= n, key + ' 不足')
             s.bag[key] -= n
           }
@@ -376,15 +376,15 @@ function edit(s, m, a) {
   }
   const [u, max, w, total] = capacity(s)
   check(
-    (u <= max && w <= total && w <= s.grant.limit) ||
+    s.grant.creative || (u <= max && w <= total && w <= s.grant.limit) ||
       a.kind === '拆除' ||
       a.kind === '移动',
     '容量不足 · 请拆除或升级',
   )
   check(
-    s.seq < 1000000 &&
+    s.grant.creative || (s.seq < 1000000 &&
       Object.keys(m.items).length <= 1800 &&
-      Object.keys(s.maps).length <= 100,
+      Object.keys(s.maps).length <= 100),
     '达到安全上限',
   )
   walk(
@@ -527,7 +527,7 @@ function interact(s, m, p, key) {
 export function tick(s) {
   s.time += 3
   const caps = capacity(s)
-  let remaining = Math.min(caps[3], s.grant.limit) - caps[2]
+  let remaining = s.grant.creative ? Infinity : Math.min(caps[3], s.grant.limit) - caps[2]
   for (const m of vals(s.maps)) {
     let space = caps[1] - used(m)
     for (const p in m.wet) if ((m.wet[p] -= 3) <= 0) delete m.wet[p]
@@ -615,10 +615,10 @@ export function apply(current, a) {
     }
     m.items = u.items
     s.bag = u.bag
-    s.tier = u.tier
+    s.tier = s.grant.creative ? 5 : u.tier
     s.undo = null
     check(
-      free(m, s.p) && capacity(s)[2] <= s.grant.limit,
+      free(m, s.p) && (s.grant.creative || capacity(s)[2] <= s.grant.limit),
       '请检查原占地和授权额度',
     )
     walk(
