@@ -35,6 +35,9 @@ register('住宅', 4, 30, { 木: 4, 石: 2 }, { building: true })
 register('酒馆 工坊', 4, 60, { 木: 6, 石: 3 }, { building: true })
 register('公馆', 5, 100, { 木: 8, 石: 5 }, { building: true })
 register('木桥', 0, 3, { 木: 2 }, { pass: true })
+const settlementParts = ['仓库', '隔墙']
+register('仓库', 4, 42, { 木: 8, 石: 3 }, { building: true })
+register('隔墙', 2, 2, { 石: 1 })
 export const catalog = structuredClone(defs)
 register('门 庄园 遗迹 马厩 石堆 树桩 焦痕 木堆', 0, 0)
 const dirs = [
@@ -91,6 +94,10 @@ function build(s, m, o) {
   const room = (s.maps[id] = scene(o.k + ' · ' + o.id, 18, 16, true))
   room.claims = []
   partition(s, room, 7, [8])
+  if (o.k === '仓库') {
+    put(s, room, '储物箱', [7, 14])
+    for (const x of [5, 6, 7]) put(s, room, '隔墙', [x, 12])
+  }
   room.spots.内室 = [8, 5]
   link(s, s.map, near(o.p)[o.r], id, [8, 15])
 }
@@ -105,7 +112,7 @@ export function initial() {
     grant: {
       actor: 'player',
       ops: ['edit', 'undo', 'q', 'e'],
-      types: Object.keys(defs).filter(k => k !== '木桥'),
+      types: Object.keys(defs).filter(k => k !== '木桥' && !settlementParts.includes(k)),
       scope: ['hall', 'yard', 'town', 'wood', 'ruin', 'vault', 'interiors'],
       until: null,
       limit: 9500,
@@ -253,6 +260,17 @@ export function terrainSample() {
   Object.assign(m.spots, { 西岸: [66,63], 东岸: [70,63], 湖畔: [65,65], 山脚: [71,62] })
   return s
 }
+export function settlementSample() {
+  const s = terrainSample()
+  s.map = 'town'
+  s.p = [73, 49]
+  s.tier = 4
+  s.bag.木 = 20
+  s.grant.types.push(...settlementParts)
+  const town = s.maps.town
+  town.village = { residents: [], animals: [], plots: {}, grain: 0, trades: 0 }
+  return s
+}
 function barrier(m, p) {
   return ['河流', '湖泊', '山岩'].includes(m.terrain?.[p])
 }
@@ -350,6 +368,7 @@ function edit(s, m, a) {
           String(p) !== String(s.p),
         '结构或落点受保护',
       )
+      if (k === '隔墙') check(m.inside, '隔墙仅限室内')
       if (k === '木桥') check(m.terrain?.[p] === '河流', '木桥仅可架在河流上')
       else check(!barrier(m, p), '水面与山岩不可施工')
       if (d.building || d.tree || d.grow || k === '石路')

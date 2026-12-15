@@ -2,11 +2,14 @@ import { stripTypeScriptTypes } from 'node:module'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'node:http'
 import { mkdirSync, readFileSync } from 'node:fs'
-import { initial, terrainSample, apply, tick, view, catalog } from './world-v2.mjs'
+import { initial, terrainSample, settlementSample, apply, tick, view, catalog } from './world-v2.mjs'
 
-const sample = process.env.V2_TERRAIN
+const village = process.env.V2_SETTLEMENT
+if (village !== undefined && process.env.V2_TERRAIN !== undefined)
+  throw Error('Select one isolated sample')
+const sample = village ?? process.env.V2_TERRAIN
 if (sample !== undefined && (!/^\d{1,20}$/.test(sample) || process.env.V2_TEST || process.env.V2_ZERO))
-  throw Error('V2_TERRAIN requires a separate numeric save ID')
+  throw Error('Sample requires a separate numeric save ID')
 const root = new URL('../', import.meta.url)
 const treeSource = stripTypeScriptTypes(
   readFileSync(new URL('client/grass-sandbox/trees.ts', root), 'utf8'),
@@ -15,7 +18,7 @@ const dir = new URL('.work/world-v2/', root)
 mkdirSync(dir, { recursive: true })
 const db = new DatabaseSync(
   new URL(
-    sample ? 'terrain-' + sample + '.sqlite' : /^\d+$/.test(process.env.V2_TEST)
+    sample ? (village ? 'settlement-' : 'terrain-') + sample + '.sqlite' : /^\d+$/.test(process.env.V2_TEST)
       ? 'test-' + process.env.V2_TEST + '.sqlite'
       : 'frontier-v2.sqlite',
     dir,
@@ -27,7 +30,7 @@ db.exec(
 const save = db.prepare('INSERT OR REPLACE INTO world VALUES(1,?)')
 let state =
   JSON.parse(db.prepare('SELECT body FROM world').get()?.body ?? 'null') ??
-  (sample ? terrainSample() : initial())
+  (village ? settlementSample() : sample ? terrainSample() : initial())
 save.run(JSON.stringify(state))
 function commit(s, a) {
   db.exec('BEGIN IMMEDIATE')

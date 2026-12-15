@@ -227,6 +227,8 @@ function render() {
     '" max="' +
     total +
     '"></meter>'
+  if (m.village)
+    $('guide').textContent = '预留地北一格 (73,48) 建仓库，确认进门。内有储物箱和可改隔墙。'
   if (m.terrain)
     $('guide').textContent = '河流、湖泊和山岩挡路。木桥耗木 2，仅架在河流。试在 68,64 架桥，再拆 68,63 的旧桥。必须保留通往出口的路径。'
   for (const id of ['routes', 'parts', 'tools']) $(id).replaceChildren()
@@ -401,7 +403,9 @@ function item(o) {
   const k = o.k,
     d = catalog[k]
   if (o.lit || o.fire) glow()
-  if (k === '木桥') {
+  if (k === '隔墙') {
+    block(32, '#a6a293', '#68645f', '#45423e', 26)
+  } else if (k === '木桥') {
     for (let i = -2; i <= 2; i++) {
       const x = 11 * i, y = x / 2
       poly(i % 2 ? '#b18351' : '#c99b65', [x - 20,y + 5],[x + 10,y - 10],
