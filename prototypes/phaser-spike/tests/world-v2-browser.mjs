@@ -4,7 +4,8 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
 import assert from 'node:assert/strict'
-const port = process.env.NAV_ONLY ? '3188' : '3187'
+const terrain = process.env.TERRAIN_ONLY === '1'
+const port = terrain ? '3189' : process.env.NAV_ONLY ? '3188' : '3187'
 const url = 'http://127.0.0.1:' + port,
   id = String(Date.now())
 let server, browser, page
@@ -12,7 +13,7 @@ const state = () => fetch(url + '/state').then((res) => res.json())
 async function start() {
   server = spawn(process.execPath, ['server/play-v2.mjs'], {
     stdio: 'inherit',
-    env: { ...process.env, V2_TEST: id, PORT: port },
+    env: { PATH: process.env.PATH, [terrain ? 'V2_TERRAIN' : 'V2_TEST']: id, PORT: port },
   })
   for (let i = 0; i < 100; i++) {
     if (server.exitCode !== null) throw Error('server stopped')
@@ -127,7 +128,28 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(url)
   await page.waitForSelector('#routes button')
-  if (process.env.NAV_ONLY) {
+  if (terrain) {
+    const bridge = s => s.m.items['68,64']?.k
+    assert.equal((await state()).m.terrain['68,64'], '河流')
+    assert.equal(bridge(await plot('木桥', 2, 1)), '木桥')
+    assert.equal((await plot('拆除', 2, 0)).m.items['68,63'], undefined)
+    assert.deepEqual((await go('东岸')).p, [70, 63])
+    await page.reload()
+    await page.waitForSelector('#routes button')
+    assert.equal(bridge(await state()), '木桥')
+    await stop()
+    const restored = await start()
+    assert.equal(bridge(restored), '木桥')
+    assert.equal(restored.m.items['68,63'], undefined)
+    assert.deepEqual(restored.p, [70,63])
+    await page.reload()
+    await page.waitForSelector('#routes button')
+    assert.deepEqual((await go('西岸')).p, [66,63])
+    await assert.rejects(plot('拆除', 2, 1), /通行受阻/)
+    assert.equal(bridge(await state()), '木桥')
+    assert.deepEqual(errors, [])
+    console.log('PASS terrain bridge build, remove, cross, reload, restart, protect last crossing')
+  } else if (process.env.NAV_ONLY) {
     await navigation()
     assert.deepEqual(errors, [])
   } else {

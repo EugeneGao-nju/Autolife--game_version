@@ -34,6 +34,7 @@ register('井', 3, 5, { 石: 3 })
 register('住宅', 4, 30, { 木: 4, 石: 2 }, { building: true })
 register('酒馆 工坊', 4, 60, { 木: 6, 石: 3 }, { building: true })
 register('公馆', 5, 100, { 木: 8, 石: 5 }, { building: true })
+register('木桥', 0, 3, { 木: 2 }, { pass: true })
 export const catalog = structuredClone(defs)
 register('门 庄园 遗迹 马厩 石堆 树桩 焦痕 木堆', 0, 0)
 const dirs = [
@@ -104,7 +105,7 @@ export function initial() {
     grant: {
       actor: 'player',
       ops: ['edit', 'undo', 'q', 'e'],
-      types: Object.keys(defs),
+      types: Object.keys(defs).filter(k => k !== '木桥'),
       scope: ['hall', 'yard', 'town', 'wood', 'ruin', 'vault', 'interiors'],
       until: null,
       limit: 9500,
@@ -228,6 +229,33 @@ export function initial() {
   )
   return s
 }
+// Opt-in forest sample, never applied to loaded saves.
+export function terrainSample() {
+  const s = initial()
+  s.map = 'wood'
+  s.p = [66, 63]
+  s.grant.types.push('木桥')
+  const m = s.maps.wood
+  const land = m.terrain = {}
+  for (let y = 0; y < m.h; y++) {
+    land[[68, y]] = '河流'
+    land[[67, y]] = land[[69, y]] = '沙地'
+  }
+  for (let x = 58; x <= 65; x++)
+    for (let y = 62; y <= 68; y++) {
+      const distance = ((x - 61) / 3) ** 2 + ((y - 65) / 2) ** 2
+      if (distance <= 1) land[[x,y]] = '湖泊'
+      else if (distance <= 2) land[[x,y]] = '泥土'
+    }
+  for (const p of [[70,60],[71,60],[72,60],[71,61],[72,59],[73,59]])
+    land[p] = '山岩'
+  put(s, m, '木桥', [68,63])
+  Object.assign(m.spots, { 西岸: [66,63], 东岸: [70,63], 湖畔: [65,65], 山脚: [71,62] })
+  return s
+}
+function barrier(m, p) {
+  return ['河流', '湖泊', '山岩'].includes(m.terrain?.[p])
+}
 function inside(m, [x, y]) {
   return x >= 0 && y >= 0 && x < m.w && y < m.h
 }
@@ -237,6 +265,7 @@ function free(m, p, doors = false) {
     inside(m, p) &&
     !m.walls[p] &&
     !m.closed[p] &&
+    (!barrier(m, p) || o?.k === '木桥') &&
     (!o || o.open || defs[o.k].pass || (doors && o.k === '门'))
   )
 }
@@ -321,6 +350,8 @@ function edit(s, m, a) {
           String(p) !== String(s.p),
         '结构或落点受保护',
       )
+      if (k === '木桥') check(m.terrain?.[p] === '河流', '木桥仅可架在河流上')
+      else check(!barrier(m, p), '水面与山岩不可施工')
       if (d.building || d.tree || d.grow || k === '石路')
         check(!m.inside, '需要室外地面')
       if (d.building) {
@@ -367,7 +398,7 @@ function edit(s, m, a) {
             )
             build(s, m, o)
           }
-          advance ||= d.tier === s.tier && (s.tier !== 1 || d.grow)
+          advance ||= k !== '木桥' && d.tier === s.tier && (s.tier !== 1 || d.grow)
         }
       }
     } catch (e) {
@@ -451,7 +482,7 @@ function interact(s, m, p, key) {
     s.p = gate.at
     return (dest.inside ? '进入 ' : '前往 ') + dest.name
   }
-  check(inside(m, p) && !m.walls[p] && !m.closed[p])
+  check(inside(m, p) && !m.walls[p] && !m.closed[p] && !barrier(m, p))
   if (k === '门') {
     o.open = !o.open
     return o.open ? '开门' : '关门'
