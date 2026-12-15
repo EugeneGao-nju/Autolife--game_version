@@ -227,6 +227,8 @@ function render() {
     '" max="' +
     total +
     '"></meter>'
+  if (m.terrain)
+    $('guide').textContent = '河流、湖泊和山岩挡路。木桥耗木 2，仅架在河流。试在 68,64 架桥，再拆 68,63 的旧桥。必须保留通往出口的路径。'
   for (const id of ['routes', 'parts', 'tools']) $(id).replaceChildren()
   function route(name, q, portal) {
     const b = button('routes', (portal ? '◇ ' : '') + name, () =>
@@ -399,7 +401,17 @@ function item(o) {
   const k = o.k,
     d = catalog[k]
   if (o.lit || o.fire) glow()
-  if (k === '书架' || k === '桌' || k === '灯') {
+  if (k === '木桥') {
+    for (let i = -2; i <= 2; i++) {
+      const x = 11 * i, y = x / 2
+      poly(i % 2 ? '#b18351' : '#c99b65', [x - 20,y + 5],[x + 10,y - 10],
+        [x + 20,y - 5],[x - 10,y + 10])
+    }
+    for (const x of [-28, 0, 28]) {
+      ctx.fillStyle = '#624027'
+      ctx.fillRect(x - 2, -11, 4, 11)
+    }
+  } else if (k === '书架' || k === '桌' || k === '灯') {
     ctx.save()
     if (o.r % 2) ctx.scale(-1, 1)
     if (k === '灯')
@@ -463,6 +475,7 @@ function item(o) {
   }
   if (o.fire) label('🔥 ' + o.fire, -55)
 }
+const terrainColors = { 河流: '#286983', 湖泊: '#225871', 山岩: '#555658', 沙地: '#b59a6d', 泥土: '#795941' }
 function paint() {
   if (!world) return
   const { p, m, time } = world
@@ -481,11 +494,13 @@ function paint() {
       '/16　' +
       ['↙', '↘', '↗', '↖'][r] +
       '　' +
-      (kind === '移动' && !from ? '选择原件' : reason)
+      (kind === '移动' && !from ? '选择原件' : reason) +
+      (m.terrain && hover ? ' · ' + hover + ' ' + (m.terrain[hover] || '草地') : '')
     : [
         focus,
         o?.k ||
           m.ports[focus]?.name ||
+          m.terrain?.[focus] ||
           (m.walls[focus] ? '固定墙' : m.inside ? '木地板' : '草地'),
         o?.fire ? '燃烧中' : o?.hp ? '耐久 ' + o.hp : '',
         o?.stock != null ? '木材 ' + o.stock : '',
@@ -536,14 +551,21 @@ function paint() {
         Y = H / 2 + sum * 16
       ctx.setTransform(1, 0, 0, 1, X, Y)
       const i = Math.abs(x * 17 + y * 31 + x * y) % 4
+      const land = m.terrain?.[q]
+      const water = land === '河流' || land === '湖泊'
       tile(
+        terrainColors[land] || (
         m.wet[q]
           ? '#34616b'
           : m.inside
             ? ['#614f42', '#685645', '#625144', '#695849'][i]
-            : ['#474d3b', '#4d5340', '#444b39', '#505440'][i],
+            : ['#474d3b', '#4d5340', '#444b39', '#505440'][i]),
       )
-      if (!m.inside && i % 2) {
+      if (water) {
+        const offset = (i - 2) * 4
+        poly('#80bdc6', [offset - 8,2],[offset + 4,-4],[offset + 8,-4],[offset - 4,2])
+      }
+      if (!land && !m.inside && i % 2) {
         poly('#89926b55', [-7, 5], [-11, -2], [-6, 3], [-3, -4], [-4, 4])
       }
       ctx.strokeStyle = '#0c14152a'
@@ -559,6 +581,13 @@ function paint() {
   }
   for (const { X, Y, q, dx, dy } of visible) {
     ctx.setTransform(1, 0, 0, 1, X, Y)
+    if (m.terrain?.[q] === '山岩') {
+      block(18, '#898782', '#585859', '#393e45', 29)
+      ctx.save()
+      ctx.translate(0, -18)
+      block(14, '#a9a6a0', '#747371', '#4e5152', 17)
+      ctx.restore()
+    }
     if (m.walls[q])
       block(dx + dy > 0 ? 13 : 38, '#898277', '#4e5050', '#353c40')
     if (m.items[q]) {

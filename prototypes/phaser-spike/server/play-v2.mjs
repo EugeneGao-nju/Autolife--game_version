@@ -2,8 +2,11 @@ import { stripTypeScriptTypes } from 'node:module'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'node:http'
 import { mkdirSync, readFileSync } from 'node:fs'
-import { initial, apply, tick, view, catalog } from './world-v2.mjs'
+import { initial, terrainSample, apply, tick, view, catalog } from './world-v2.mjs'
 
+const sample = process.env.V2_TERRAIN
+if (sample !== undefined && (!/^\d{1,20}$/.test(sample) || process.env.V2_TEST || process.env.V2_ZERO))
+  throw Error('V2_TERRAIN requires a separate numeric save ID')
 const root = new URL('../', import.meta.url)
 const treeSource = stripTypeScriptTypes(
   readFileSync(new URL('client/grass-sandbox/trees.ts', root), 'utf8'),
@@ -12,7 +15,7 @@ const dir = new URL('.work/world-v2/', root)
 mkdirSync(dir, { recursive: true })
 const db = new DatabaseSync(
   new URL(
-    /^\d+$/.test(process.env.V2_TEST)
+    sample ? 'terrain-' + sample + '.sqlite' : /^\d+$/.test(process.env.V2_TEST)
       ? 'test-' + process.env.V2_TEST + '.sqlite'
       : 'frontier-v2.sqlite',
     dir,
@@ -24,7 +27,7 @@ db.exec(
 const save = db.prepare('INSERT OR REPLACE INTO world VALUES(1,?)')
 let state =
   JSON.parse(db.prepare('SELECT body FROM world').get()?.body ?? 'null') ??
-  initial()
+  (sample ? terrainSample() : initial())
 save.run(JSON.stringify(state))
 function commit(s, a) {
   db.exec('BEGIN IMMEDIATE')
@@ -62,7 +65,9 @@ createServer(async (req, res) => {
   }
   if (req.method === 'GET') {
     if (req.url === '/state')
-      return send({ ...view(state), catalog, navigation: 2 })
+      return send({ ...view(state), catalog: Object.fromEntries(
+        Object.entries(catalog).filter(([k]) => state.grant.types.includes(k))
+      ), navigation: 2 })
     if (req.url === '/trees.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript' })
       return res.end(treeSource)

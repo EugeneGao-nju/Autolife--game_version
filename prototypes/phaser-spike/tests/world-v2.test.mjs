@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { initial, apply, tick, view, capacity } from '../server/world-v2.mjs'
+import { initial, terrainSample, apply, tick, view, capacity } from '../server/world-v2.mjs'
 function run(s, op, data = {}) {
   return apply(s, { op, rev: s.rev, ...data }).s
 }
@@ -250,4 +250,37 @@ test('legacy references resolve to distinct new scene IDs and persist after inn 
   const t = edit(s, '拆除', [64, 43])
   assert.ok(!t.maps[t.legacy.S013.map])
   assert.deepEqual(t.legacy, s.legacy)
+})
+
+test('terrain sample separates barriers, walkable shores and ordinary V2 grants', () => {
+  const s = terrainSample()
+  assert.equal(forest().maps.wood.terrain, undefined)
+  assert.throws(() => edit(forest(), '木桥', [68, 64]), /授权/)
+  for (const p of [[68, 64], [61, 65], [71, 60]]) {
+    assert.throws(() => run(s, 'go', { p }), /无法到达/)
+    assert.throws(() => edit(s, '小树', p), /不可施工/)
+  }
+  for (const p of [[67, 63], [65, 65], [68, 63], [71, 62]])
+    assert.deepEqual(run(s, 'go', { p }).p, p)
+  const bank = run(s, 'go', { p: [67, 64] })
+  assert.throws(() => run(tool(bank, '放木'), 'e', { p: [68, 64] }))
+})
+
+test('bridge costs, protected routes and atomic failures', () => {
+  const s = terrainSample()
+  const before = structuredClone(s)
+  assert.throws(() => edit(s, '拆除', [68, 63]), /通行受阻/)
+  assert.throws(() => edit(s, '木桥', [68, 64], [61, 65]), /仅可/)
+  assert.throws(() => edit(s, '木桥', [67, 64]), /仅可/)
+  assert.deepEqual(s, before)
+  const built = edit(s, '木桥', [68, 64])
+  assert.equal(built.bag.木, s.bag.木 - 2)
+  assert.equal(built.tier, s.tier)
+  const moved = edit(built, '拆除', [68, 63])
+  assert.equal(moved.bag.木, s.bag.木 - 1)
+  assert.throws(() => run(moved, 'go', { p: [68, 63] }))
+  assert.deepEqual(run(moved, 'go', { p: [70, 63] }).p, [70, 63])
+  assert.throws(() => run(moved, 'edit', {
+    kind: '移动', from: [68, 64], cells: [[69, 64]], r: 0,
+  }), /仅可/)
 })
