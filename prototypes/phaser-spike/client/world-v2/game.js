@@ -483,6 +483,15 @@ const terrainColors = { 河流: '#286983', 湖泊: '#225871', 山岩: '#555658',
 function paint() {
   if (!world) return
   const { p, m, time } = world
+  const village = m.village
+  if (village) {
+    const a = village.residents[0], b = village.animals[0]
+    $('guide').textContent = [
+      '预留地北一格建仓库。点牧场观察生产。',
+      a.name + ' ' + a.activity + ' 体力 ' + a.energy,
+      b.name + ' ' + b.activity + ' 饥饿 ' + b.hunger,
+    ].join(' · ')
+  }
   const W = (canvas.width = canvas.clientWidth),
     H = (canvas.height = canvas.clientHeight)
   const night = time % 600 >= 400
@@ -600,6 +609,23 @@ function paint() {
         ctx.globalAlpha = 0.62
       item(m.items[q])
       ctx.restore()
+    }
+    if (village) {
+      for (const actor of [...village.residents, ...village.animals]) {
+        if (!eq(actor.p, q)) continue
+        ctx.save()
+        if (actor.id === 'ram') {
+          block(12, '#e5ddca', '#b9af98', '#827c78', 16)
+          ctx.fillStyle = '#403630'
+          ctx.fillRect(8, -16, 10, 10)
+        } else {
+          poly('#426777', [-10,3], [0,-31], [10,3])
+          ctx.fillStyle = '#dfb487'
+          ctx.fillRect(-6, -37, 12, 12)
+        }
+        label(actor.name, eq(q,p) ? -76 : -43)
+        ctx.restore()
+      }
     }
     if (m.ports[q] && !eq(q, p)) label('◇ ' + m.ports[q].name, -16)
     if (eq(q, p)) {

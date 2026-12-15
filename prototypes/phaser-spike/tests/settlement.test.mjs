@@ -23,3 +23,18 @@ test('isolated warehouse blueprint uses normal room, gates and editable componen
   assert.equal(s.maps[s.map].items['9,12'].k, '隔墙')
   assert.equal(act(s, 'e', { p: s.p }).map, 'town')
 })
+
+test('living actors walk, expend energy, rest and feed on a protected lane', () => {
+  const s = settlementSample()
+  assert.throws(() => edit(s, '小树', [74,53]), /农牧/)
+  const { residents: [a], animals: [b] } = s.maps.town.village
+  for (let i = 0; i < 2; i++) tick(s)
+  assert.deepEqual(a.p, [72,53])
+  assert.equal(a.energy, 8)
+  assert.deepEqual(b.p, [77,53])
+  tick(s)
+  assert.equal(b.hunger, 0)
+  for (let i = 3; i < 11; i++) tick(s)
+  assert.equal(a.energy, 10)
+  assert.deepEqual(a.p, [70,53])
+})

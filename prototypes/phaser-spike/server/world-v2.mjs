@@ -268,8 +268,35 @@ export function settlementSample() {
   s.bag.木 = 20
   s.grant.types.push(...settlementParts)
   const town = s.maps.town
-  town.village = { residents: [], animals: [], plots: {}, grain: 0, trades: 0 }
+  town.village = {
+    residents: [{ id: 'farmer', name: '安禾', p: [70,53], energy: 10, activity: '出门' }],
+    animals: [{ id: 'ram', name: '绵羊', p: [76,53], hunger: 0, activity: '散步' }],
+    plots: {}, grain: 0, trades: 0,
+  }
+  town.spots.牧场 = [75,51]
   return s
+}
+// Shared walking lane. Players may pass through villagers, never build over them.
+function lane(m, [x,y]) {
+  return m.village && y === 53 && x >= 70 && x <= 78
+}
+function stepVillage(v) {
+  const person = v.residents[0], sheep = v.animals[0]
+  if (!person.energy) {
+    person.energy = 10
+    person.activity = '休息'
+  } else {
+    person.activity = person.energy > 5 ? '出行' : '回家'
+    person.p[0] += person.energy > 5 ? 1 : -1
+    person.energy--
+  }
+  sheep.hunger = Math.min(10, sheep.hunger + 2)
+  sheep.activity = sheep.hunger >= 4 ? '觅食' : '散步'
+  sheep.p[0] += Math.sign((sheep.hunger >= 4 ? 78 : 76) - sheep.p[0])
+  if (sheep.p[0] === 78 && sheep.hunger >= 4) {
+    sheep.hunger = 0
+    sheep.activity = '吃草'
+  }
 }
 function barrier(m, p) {
   return ['河流', '湖泊', '山岩'].includes(m.terrain?.[p])
@@ -368,6 +395,7 @@ function edit(s, m, a) {
           String(p) !== String(s.p),
         '结构或落点受保护',
       )
+      check(!lane(m, p), '保留农牧通道')
       if (k === '隔墙') check(m.inside, '隔墙仅限室内')
       if (k === '木桥') check(m.terrain?.[p] === '河流', '木桥仅可架在河流上')
       else check(!barrier(m, p), '水面与山岩不可施工')
@@ -412,7 +440,7 @@ function edit(s, m, a) {
           if (d.building) {
             const door = near(p)[o.r]
             check(
-              free(m, door) && !m.items[door] && !m.ports[door],
+              free(m, door) && !lane(m, door) && !m.items[door] && !m.ports[door],
               '门口被占用',
             )
             build(s, m, o)
@@ -502,6 +530,7 @@ function interact(s, m, p, key) {
     return (dest.inside ? '进入 ' : '前往 ') + dest.name
   }
   check(inside(m, p) && !m.walls[p] && !m.closed[p] && !barrier(m, p))
+  check(!lane(m, p), '保留农牧通道')
   if (k === '门') {
     o.open = !o.open
     return o.open ? '开门' : '关门'
@@ -576,6 +605,7 @@ function interact(s, m, p, key) {
 }
 export function tick(s) {
   s.time += 3
+  if (s.maps.town.village) stepVillage(s.maps.town.village)
   const caps = capacity(s)
   let remaining = Math.min(caps[3], s.grant.limit) - caps[2]
   for (const m of vals(s.maps)) {
