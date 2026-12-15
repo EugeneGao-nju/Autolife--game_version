@@ -55,3 +55,25 @@ test('grazing consumes ripe grass and regrowth is deterministic across saves', (
   assert.ok(grass.harvests > 2)
   assert.deepEqual(s.maps.town.village, restored.maps.town.village)
 })
+
+test('home is protected, harvest is carried before sale and previews cannot consume grain', () => {
+  const s = settlementSample(), v = s.maps.town.village
+  assert.throws(() => edit(s, '拆除', [70,52]), /权利/)
+  s.p = [73,51]
+  const trade = x => act(x, 'e', { p: [73,52] })
+  assert.throws(() => trade(s), /交粮/)
+  for (let i = 0; i < 5; i++) tick(s)
+  assert.equal(v.residents[0].carry, 1)
+  assert.equal(v.grain, 0)
+  tick(s)
+  tick(s)
+  assert.equal(v.grain, 1)
+  assert.match(view(s).actions.find(a => a.op === 'e').label, /换麦子/)
+  assert.equal(v.grain, 1)
+  const result = trade(s)
+  assert.equal(result.bag.麦子, 1)
+  assert.equal(result.bag.石, s.bag.石 - 1)
+  assert.equal(result.maps.town.village.grain, 0)
+  assert.throws(() => trade(result), /交粮/)
+  assert.equal(v.grain, 1)
+})

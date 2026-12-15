@@ -39,7 +39,7 @@ const settlementParts = ['仓库', '隔墙']
 register('仓库', 4, 42, { 木: 8, 石: 3 }, { building: true })
 register('隔墙', 2, 2, { 石: 1 })
 export const catalog = structuredClone(defs)
-register('门 庄园 遗迹 马厩 石堆 树桩 焦痕 木堆', 0, 0)
+register('集市摊位 门 庄园 遗迹 马厩 石堆 树桩 焦痕 木堆', 0, 0)
 const dirs = [
   [0, 1],
   [1, 0],
@@ -277,6 +277,14 @@ export function settlementSample() {
     },
     grain: 0, trades: 0,
   }
+  const farmer = town.village.residents[0]
+  farmer.home = town.items['70,52'].room
+  farmer.job = '农夫'
+  farmer.carry = 0
+  s.maps[farmer.home].claims.push(farmer.id)
+  put(s, town, '集市摊位', [73,52])
+  town.spots.集市 = [73,51]
+  s.bag.麦子 = 0
   town.spots.牧场 = [75,51]
   return s
 }
@@ -296,6 +304,19 @@ function stepVillage(v) {
     person.activity = person.energy > 5 ? '出行' : '回家'
     person.p[0] += person.energy > 5 ? 1 : -1
     person.energy--
+  }
+  const field = v.plots[person.p]
+  if (person.job === '农夫' && field?.kind === '麦田' &&
+      field.growth === field.mature && !person.carry) {
+    field.growth = 0
+    field.harvests++
+    person.carry = 1
+    person.activity = '收麦'
+  }
+  if (person.carry && person.p[0] === 73) {
+    v.grain += person.carry
+    person.carry = 0
+    person.activity = '交粮'
   }
   sheep.hunger = Math.min(10, sheep.hunger + 2)
   sheep.activity = sheep.hunger >= 4 ? '觅食' : '散步'
@@ -544,6 +565,15 @@ function interact(s, m, p, key) {
     o.open = !o.open
     return o.open ? '开门' : '关门'
   }
+  if (k === '集市摊位') {
+    check(m.village.grain > 0, '农夫尚未交粮')
+    check(bag.石 > 0, '交换需要石材')
+    m.village.grain--
+    m.village.trades++
+    bag.石--
+    bag.麦子++
+    return '石材 ×1 换麦子 ×1'
+  }
   if (k === '井') {
     bag.水 = 3
     return '补满水桶'
@@ -736,6 +766,7 @@ export function view(s) {
           copy,
           {
             ...m,
+            village: m.village && { ...m.village },
             wet: { ...m.wet },
             items: { ...m.items, [target]: structuredClone(m.items[target]) },
           },

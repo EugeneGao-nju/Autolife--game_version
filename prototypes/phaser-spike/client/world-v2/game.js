@@ -227,8 +227,6 @@ function render() {
     '" max="' +
     total +
     '"></meter>'
-  if (m.village)
-    $('guide').textContent = '预留地北一格 (73,48) 建仓库，确认进门。内有储物箱和可改隔墙。'
   if (m.terrain)
     $('guide').textContent = '河流、湖泊和山岩挡路。木桥耗木 2，仅架在河流。试在 68,64 架桥，再拆 68,63 的旧桥。必须保留通往出口的路径。'
   for (const id of ['routes', 'parts', 'tools']) $(id).replaceChildren()
@@ -403,7 +401,11 @@ function item(o) {
   const k = o.k,
     d = catalog[k]
   if (o.lit || o.fire) glow()
-  if (k === '隔墙') {
+  if (k === '集市摊位') {
+    block(18, '#bd9259', '#8d5939', '#543e32', 25)
+    poly('#974739', [-29,-36], [0,-52], [29,-36], [0,-20])
+    label('集市', -60)
+  } else if (k === '隔墙') {
     block(32, '#a6a293', '#68645f', '#45423e', 26)
   } else if (k === '木桥') {
     for (let i = -2; i <= 2; i++) {
@@ -488,8 +490,9 @@ function paint() {
     const a = village.residents[0], b = village.animals[0]
     $('guide').textContent = [
       '预留地北一格建仓库。点牧场观察生产。',
-      a.name + ' ' + a.activity + ' 体力 ' + a.energy,
+      a.job + a.name + '（住宅 70,52）' + a.activity + ' 体力 ' + a.energy,
       b.name + ' ' + b.activity + ' 饥饿 ' + b.hunger,
+      '集市库存 ' + village.grain + '，已换 ' + village.trades + '，持麦 ' + world.bag.麦子,
       ...Object.values(village.plots).map(f => f.kind + ' ' + f.growth + '/' + f.mature),
     ].join(' · ')
   }
