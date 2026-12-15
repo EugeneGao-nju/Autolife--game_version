@@ -35,8 +35,11 @@ register('住宅', 4, 30, { 木: 4, 石: 2 }, { building: true })
 register('酒馆 工坊', 4, 60, { 木: 6, 石: 3 }, { building: true })
 register('公馆', 5, 100, { 木: 8, 石: 5 }, { building: true })
 register('木桥', 0, 3, { 木: 2 }, { pass: true })
+const settlementParts = ['仓库', '隔墙']
+register('仓库', 4, 42, { 木: 8, 石: 3 }, { building: true })
+register('隔墙', 2, 2, { 石: 1 })
 export const catalog = structuredClone(defs)
-register('门 庄园 遗迹 马厩 石堆 树桩 焦痕 木堆', 0, 0)
+register('集市摊位 门 庄园 遗迹 马厩 石堆 树桩 焦痕 木堆', 0, 0)
 const dirs = [
   [0, 1],
   [1, 0],
@@ -91,6 +94,10 @@ function build(s, m, o) {
   const room = (s.maps[id] = scene(o.k + ' · ' + o.id, 18, 16, true))
   room.claims = []
   partition(s, room, 7, [8])
+  if (o.k === '仓库') {
+    put(s, room, '储物箱', [7, 14])
+    for (const x of [5, 6, 7]) put(s, room, '隔墙', [x, 12])
+  }
   room.spots.内室 = [8, 5]
   link(s, s.map, near(o.p)[o.r], id, [8, 15])
 }
@@ -105,7 +112,7 @@ export function initial() {
     grant: {
       actor: 'player',
       ops: ['edit', 'undo', 'q', 'e'],
-      types: Object.keys(defs).filter(k => k !== '木桥'),
+      types: Object.keys(defs).filter(k => k !== '木桥' && !settlementParts.includes(k)),
       scope: ['hall', 'yard', 'town', 'wood', 'ruin', 'vault', 'interiors'],
       until: null,
       limit: 9500,
@@ -253,6 +260,74 @@ export function terrainSample() {
   Object.assign(m.spots, { 西岸: [66,63], 东岸: [70,63], 湖畔: [65,65], 山脚: [71,62] })
   return s
 }
+export function settlementSample() {
+  const s = terrainSample()
+  s.map = 'town'
+  s.p = [73, 49]
+  s.tier = 4
+  s.bag.木 = 20
+  s.grant.types.push(...settlementParts)
+  const town = s.maps.town
+  town.village = {
+    residents: [{ id: 'farmer', name: '安禾', p: [70,53], energy: 10, activity: '出门' }],
+    animals: [{ id: 'ram', name: '绵羊', p: [76,53], hunger: 0, activity: '散步' }],
+    plots: {
+      '75,53': { kind: '麦田', growth: 0, mature: 5, harvests: 0 },
+      '78,53': { kind: '牧草', growth: 3, mature: 3, harvests: 0 },
+    },
+    grain: 0, trades: 0,
+  }
+  const farmer = town.village.residents[0]
+  farmer.home = town.items['70,52'].room
+  farmer.job = '农夫'
+  farmer.carry = 0
+  s.maps[farmer.home].claims.push(farmer.id)
+  put(s, town, '集市摊位', [73,52])
+  town.spots.集市 = [73,51]
+  s.bag.麦子 = 0
+  town.spots.牧场 = [75,51]
+  return s
+}
+// Shared walking lane. Players may pass through villagers, never build over them.
+function lane(m, [x,y]) {
+  return m.village && y === 53 && x >= 70 && x <= 78
+}
+function stepVillage(v) {
+  for (const plot of vals(v.plots))
+    plot.growth = Math.min(plot.mature, plot.growth + 1)
+  const grass = v.plots['78,53']
+  const person = v.residents[0], sheep = v.animals[0]
+  if (!person.energy) {
+    person.energy = 10
+    person.activity = '休息'
+  } else {
+    person.activity = person.energy > 5 ? '出行' : '回家'
+    person.p[0] += person.energy > 5 ? 1 : -1
+    person.energy--
+  }
+  const field = v.plots[person.p]
+  if (person.job === '农夫' && field?.kind === '麦田' &&
+      field.growth === field.mature && !person.carry) {
+    field.growth = 0
+    field.harvests++
+    person.carry = 1
+    person.activity = '收麦'
+  }
+  if (person.carry && person.p[0] === 73) {
+    v.grain += person.carry
+    person.carry = 0
+    person.activity = '交粮'
+  }
+  sheep.hunger = Math.min(10, sheep.hunger + 2)
+  sheep.activity = sheep.hunger >= 4 ? '觅食' : '散步'
+  sheep.p[0] += Math.sign((sheep.hunger >= 4 ? 78 : 76) - sheep.p[0])
+  if (sheep.p[0] === 78 && sheep.hunger >= 4 && grass.growth === grass.mature) {
+    grass.growth = 0
+    grass.harvests++
+    sheep.hunger = 0
+    sheep.activity = '吃草'
+  }
+}
 function barrier(m, p) {
   return ['河流', '湖泊', '山岩'].includes(m.terrain?.[p])
 }
@@ -350,6 +425,8 @@ function edit(s, m, a) {
           String(p) !== String(s.p),
         '结构或落点受保护',
       )
+      check(!lane(m, p), '保留农牧通道')
+      if (k === '隔墙') check(m.inside, '隔墙仅限室内')
       if (k === '木桥') check(m.terrain?.[p] === '河流', '木桥仅可架在河流上')
       else check(!barrier(m, p), '水面与山岩不可施工')
       if (d.building || d.tree || d.grow || k === '石路')
@@ -393,7 +470,7 @@ function edit(s, m, a) {
           if (d.building) {
             const door = near(p)[o.r]
             check(
-              free(m, door) && !m.items[door] && !m.ports[door],
+              free(m, door) && !lane(m, door) && !m.items[door] && !m.ports[door],
               '门口被占用',
             )
             build(s, m, o)
@@ -483,9 +560,19 @@ function interact(s, m, p, key) {
     return (dest.inside ? '进入 ' : '前往 ') + dest.name
   }
   check(inside(m, p) && !m.walls[p] && !m.closed[p] && !barrier(m, p))
+  check(!lane(m, p), '保留农牧通道')
   if (k === '门') {
     o.open = !o.open
     return o.open ? '开门' : '关门'
+  }
+  if (k === '集市摊位') {
+    check(m.village.grain > 0, '农夫尚未交粮')
+    check(bag.石 > 0, '交换需要石材')
+    m.village.grain--
+    m.village.trades++
+    bag.石--
+    bag.麦子++
+    return '石材 ×1 换麦子 ×1'
   }
   if (k === '井') {
     bag.水 = 3
@@ -557,6 +644,7 @@ function interact(s, m, p, key) {
 }
 export function tick(s) {
   s.time += 3
+  if (s.maps.town.village) stepVillage(s.maps.town.village)
   const caps = capacity(s)
   let remaining = Math.min(caps[3], s.grant.limit) - caps[2]
   for (const m of vals(s.maps)) {
@@ -678,6 +766,7 @@ export function view(s) {
           copy,
           {
             ...m,
+            village: m.village && { ...m.village },
             wet: { ...m.wet },
             items: { ...m.items, [target]: structuredClone(m.items[target]) },
           },

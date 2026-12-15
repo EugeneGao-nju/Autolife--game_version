@@ -401,7 +401,13 @@ function item(o) {
   const k = o.k,
     d = catalog[k]
   if (o.lit || o.fire) glow()
-  if (k === '木桥') {
+  if (k === '集市摊位') {
+    block(18, '#bd9259', '#8d5939', '#543e32', 25)
+    poly('#974739', [-29,-36], [0,-52], [29,-36], [0,-20])
+    label('集市', -60)
+  } else if (k === '隔墙') {
+    block(32, '#a6a293', '#68645f', '#45423e', 26)
+  } else if (k === '木桥') {
     for (let i = -2; i <= 2; i++) {
       const x = 11 * i, y = x / 2
       poly(i % 2 ? '#b18351' : '#c99b65', [x - 20,y + 5],[x + 10,y - 10],
@@ -479,6 +485,17 @@ const terrainColors = { 河流: '#286983', 湖泊: '#225871', 山岩: '#555658',
 function paint() {
   if (!world) return
   const { p, m, time } = world
+  const village = m.village
+  if (village) {
+    const a = village.residents[0], b = village.animals[0]
+    $('guide').textContent = [
+      '预留地北一格建仓库。点牧场观察生产。',
+      a.job + a.name + '（住宅 70,52）' + a.activity + ' 体力 ' + a.energy,
+      b.name + ' ' + b.activity + ' 饥饿 ' + b.hunger,
+      '集市库存 ' + village.grain + '，已换 ' + village.trades + '，持麦 ' + world.bag.麦子,
+      ...Object.values(village.plots).map(f => f.kind + ' ' + f.growth + '/' + f.mature),
+    ].join(' · ')
+  }
   const W = (canvas.width = canvas.clientWidth),
     H = (canvas.height = canvas.clientHeight)
   const night = time % 600 >= 400
@@ -500,7 +517,7 @@ function paint() {
         focus,
         o?.k ||
           m.ports[focus]?.name ||
-          m.terrain?.[focus] ||
+          village?.plots[focus]?.kind || m.terrain?.[focus] ||
           (m.walls[focus] ? '固定墙' : m.inside ? '木地板' : '草地'),
         o?.fire ? '燃烧中' : o?.hp ? '耐久 ' + o.hp : '',
         o?.stock != null ? '木材 ' + o.stock : '',
@@ -571,6 +588,13 @@ function paint() {
       ctx.strokeStyle = '#0c14152a'
       ctx.lineWidth = 1
       ctx.stroke()
+      const plot = village?.plots[q]
+      if (plot) {
+        tile(plot.kind === '麦田' ? '#795839' : '#54713b')
+        ctx.fillStyle = plot.kind === '麦田' ? '#e9bc62' : '#add469'
+        for (let i = -2; i <= 2; i++)
+          ctx.fillRect(i * 7, 3 - Math.abs(i), 3, -3 * plot.growth)
+      }
       if (m.ports[q]) tile('#aa8648')
       visible.push({ X, Y, q, dx, dy })
     }
@@ -596,6 +620,23 @@ function paint() {
         ctx.globalAlpha = 0.62
       item(m.items[q])
       ctx.restore()
+    }
+    if (village) {
+      for (const actor of [...village.residents, ...village.animals]) {
+        if (!eq(actor.p, q)) continue
+        ctx.save()
+        if (actor.id === 'ram') {
+          block(12, '#e5ddca', '#b9af98', '#827c78', 16)
+          ctx.fillStyle = '#403630'
+          ctx.fillRect(8, -16, 10, 10)
+        } else {
+          poly('#426777', [-10,3], [0,-31], [10,3])
+          ctx.fillStyle = '#dfb487'
+          ctx.fillRect(-6, -37, 12, 12)
+        }
+        label(actor.name, eq(q,p) ? -76 : -43)
+        ctx.restore()
+      }
     }
     if (m.ports[q] && !eq(q, p)) label('◇ ' + m.ports[q].name, -16)
     if (eq(q, p)) {

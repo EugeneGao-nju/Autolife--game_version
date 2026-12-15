@@ -5,7 +5,8 @@ import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 const terrain = process.env.TERRAIN_ONLY === '1'
-const port = terrain ? '3189' : process.env.NAV_ONLY ? '3188' : '3187'
+const settlement = process.env.SETTLEMENT_ONLY === '1'
+const port = settlement ? '3190' : terrain ? '3189' : process.env.NAV_ONLY ? '3188' : '3187'
 const url = 'http://127.0.0.1:' + port,
   id = String(Date.now())
 let server, browser, page
@@ -13,7 +14,7 @@ const state = () => fetch(url + '/state').then((res) => res.json())
 async function start() {
   server = spawn(process.execPath, ['server/play-v2.mjs'], {
     stdio: 'inherit',
-    env: { PATH: process.env.PATH, [terrain ? 'V2_TERRAIN' : 'V2_TEST']: id, PORT: port },
+    env: { PATH: process.env.PATH, [settlement ? 'V2_SETTLEMENT' : terrain ? 'V2_TERRAIN' : 'V2_TEST']: id, PORT: port },
   })
   for (let i = 0; i < 100; i++) {
     if (server.exitCode !== null) throw Error('server stopped')
@@ -128,7 +129,47 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(url)
   await page.waitForSelector('#routes button')
-  if (terrain) {
+  if (settlement) {
+    const click = () => doAct(() => page.locator('#primary').click())
+    assert.match(await page.locator('#guide').innerText(), /农夫安禾.*绵羊/)
+    const built = await plot('仓库', 0, -1)
+    const room = built.m.items['73,48'].room
+    assert.equal((await click()).map, room)
+    assert.equal((await plot('拆除', -1, -3)).m.items['7,12'], undefined)
+    assert.equal((await plot('隔墙', 1, -3)).m.items['9,12'].k, '隔墙')
+    assert.equal((await click()).map, 'town')
+    await go('牧场')
+    const farmerX = (await state()).m.village.residents[0].p[0]
+    await page.waitForFunction(async x => {
+      const current = await fetch('/state').then(r => r.json())
+      return current.m.village.residents[0].p[0] !== x
+    }, farmerX, { polling: 300 })
+    await go('集市')
+    await page.locator('#primary').filter({ hasText: '换麦子' }).waitFor({ timeout: 15000 })
+    const sold = await click()
+    assert.equal(sold.bag.麦子, 1)
+    assert.ok(sold.m.village.plots['78,53'].harvests > 0)
+    assert.equal(sold.m.village.trades, 1)
+    await snap('settlement')
+    await stop()
+    const db = new DatabaseSync('.work/world-v2/settlement-' + id + '.sqlite', { readOnly: true })
+    const saved = JSON.parse(db.prepare('SELECT body FROM world').get().body)
+    db.close()
+    await wait(2100)
+    const restored = await start()
+    assert.equal(restored.time, saved.time)
+    assert.deepEqual(restored.m.village, saved.maps.town.village)
+    assert.equal(restored.bag.麦子, 1)
+    await page.reload()
+    await page.waitForSelector('#routes button')
+    await go('预留地')
+    const again = await click()
+    assert.equal(again.map, room)
+    assert.equal(again.m.items['9,12'].k, '隔墙')
+    assert.equal(again.m.items['7,12'], undefined)
+    assert.deepEqual(errors, [])
+    console.log('PASS warehouse, partitions, actors, grazing, harvest, trade, offline freeze, restart')
+  } else if (terrain) {
     const bridge = s => s.m.items['68,64']?.k
     assert.equal((await state()).m.terrain['68,64'], '河流')
     assert.equal(bridge(await plot('木桥', 2, 1)), '木桥')
