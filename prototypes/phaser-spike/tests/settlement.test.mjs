@@ -38,3 +38,20 @@ test('living actors walk, expend energy, rest and feed on a protected lane', () 
   assert.equal(a.energy, 10)
   assert.deepEqual(a.p, [70,53])
 })
+
+test('grazing consumes ripe grass and regrowth is deterministic across saves', () => {
+  const s = settlementSample()
+  const grass = s.maps.town.village.plots['78,53']
+  for (let i = 0; i < 3; i++) tick(s)
+  assert.equal(grass.harvests, 1)
+  assert.equal(grass.growth, 0)
+  tick(s)
+  assert.equal(grass.growth, 1)
+  const restored = JSON.parse(JSON.stringify(s))
+  for (let i = 0; i < 24; i++) {
+    tick(s)
+    tick(restored)
+  }
+  assert.ok(grass.harvests > 2)
+  assert.deepEqual(s.maps.town.village, restored.maps.town.village)
+})

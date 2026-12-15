@@ -490,6 +490,7 @@ function paint() {
       '预留地北一格建仓库。点牧场观察生产。',
       a.name + ' ' + a.activity + ' 体力 ' + a.energy,
       b.name + ' ' + b.activity + ' 饥饿 ' + b.hunger,
+      ...Object.values(village.plots).map(f => f.kind + ' ' + f.growth + '/' + f.mature),
     ].join(' · ')
   }
   const W = (canvas.width = canvas.clientWidth),
@@ -513,7 +514,7 @@ function paint() {
         focus,
         o?.k ||
           m.ports[focus]?.name ||
-          m.terrain?.[focus] ||
+          village?.plots[focus]?.kind || m.terrain?.[focus] ||
           (m.walls[focus] ? '固定墙' : m.inside ? '木地板' : '草地'),
         o?.fire ? '燃烧中' : o?.hp ? '耐久 ' + o.hp : '',
         o?.stock != null ? '木材 ' + o.stock : '',
@@ -584,6 +585,13 @@ function paint() {
       ctx.strokeStyle = '#0c14152a'
       ctx.lineWidth = 1
       ctx.stroke()
+      const plot = village?.plots[q]
+      if (plot) {
+        tile(plot.kind === '麦田' ? '#795839' : '#54713b')
+        ctx.fillStyle = plot.kind === '麦田' ? '#e9bc62' : '#add469'
+        for (let i = -2; i <= 2; i++)
+          ctx.fillRect(i * 7, 3 - Math.abs(i), 3, -3 * plot.growth)
+      }
       if (m.ports[q]) tile('#aa8648')
       visible.push({ X, Y, q, dx, dy })
     }

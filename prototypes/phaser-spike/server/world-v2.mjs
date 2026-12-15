@@ -271,7 +271,11 @@ export function settlementSample() {
   town.village = {
     residents: [{ id: 'farmer', name: '安禾', p: [70,53], energy: 10, activity: '出门' }],
     animals: [{ id: 'ram', name: '绵羊', p: [76,53], hunger: 0, activity: '散步' }],
-    plots: {}, grain: 0, trades: 0,
+    plots: {
+      '75,53': { kind: '麦田', growth: 0, mature: 5, harvests: 0 },
+      '78,53': { kind: '牧草', growth: 3, mature: 3, harvests: 0 },
+    },
+    grain: 0, trades: 0,
   }
   town.spots.牧场 = [75,51]
   return s
@@ -281,6 +285,9 @@ function lane(m, [x,y]) {
   return m.village && y === 53 && x >= 70 && x <= 78
 }
 function stepVillage(v) {
+  for (const plot of vals(v.plots))
+    plot.growth = Math.min(plot.mature, plot.growth + 1)
+  const grass = v.plots['78,53']
   const person = v.residents[0], sheep = v.animals[0]
   if (!person.energy) {
     person.energy = 10
@@ -293,7 +300,9 @@ function stepVillage(v) {
   sheep.hunger = Math.min(10, sheep.hunger + 2)
   sheep.activity = sheep.hunger >= 4 ? '觅食' : '散步'
   sheep.p[0] += Math.sign((sheep.hunger >= 4 ? 78 : 76) - sheep.p[0])
-  if (sheep.p[0] === 78 && sheep.hunger >= 4) {
+  if (sheep.p[0] === 78 && sheep.hunger >= 4 && grass.growth === grass.mature) {
+    grass.growth = 0
+    grass.harvests++
     sheep.hunger = 0
     sheep.activity = '吃草'
   }
