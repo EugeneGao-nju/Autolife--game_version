@@ -1,52 +1,115 @@
 <!doctype html>
-<html lang="zh">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width"
-  /><title>Autolife · 暮钟边境</title>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Autolife · 暮钟边境</title>
   <link rel="stylesheet" href="/style.css" />
-  <header>
-    <strong>✥　AUTOLIFE</strong><span>暮钟边境　 /　 II.1</span>
-    <div id="location"></div>
-    <small id="clock"></small>
-  </header>
-  <main>
-    <aside>
-      <h3>Ⅰ　寻路到门口</h3>
-      <p id="guide"></p>
-      <div id="routes"></div>
-      <h3>Ⅱ　随身物资</h3>
-      <div id="bag"></div>
-      <p id="seeds"></p>
-    </aside>
-    <section>
-      <canvas></canvas>
+  <body>
+    <main>
+      <canvas tabindex="0" aria-label="世界地图，点击地面移动"></canvas>
+      <header>
+        <div class="brand"><i>✧</i> AUTOLIFE</div>
+        <strong id="location"></strong>
+        <span id="clock"></span>
+        <button data-page="map">地图 <kbd>M</kbd></button>
+        <button data-page="build">建造 <kbd>B</kbd></button>
+        <button data-page="pack">背包 <kbd>I</kbd></button>
+        <button data-page="town">聚落 <kbd>G</kbd></button>
+        <button data-page="settings">设置 <kbd>P</kbd></button>
+      </header>
       <div id="target"></div>
-      <div id="travel" aria-live="polite">
-        <div id="status"></div>
-        <button id="primary" hidden></button>
+      <div id="network" hidden role="alert">
+        暂时离线 · 操作已暂停 <button id="retry">重连</button>
       </div>
       <footer>
-        <div id="tools"></div>
+        <div id="status" role="status">正在读取世界…</div>
         <div id="hint"></div>
+        <div id="actions">
+          <button id="primary" class="gold" hidden></button>
+          <button id="fire" hidden></button>
+          <button id="more" hidden>其他动作</button>
+          <button id="stop" hidden>取消路线 / 选择 <kbd>Esc</kbd></button>
+        </div>
+        <div id="edit" hidden>
+          <span id="price"></span>
+          <button id="rotate">旋转 <kbd>R</kbd></button>
+          <button id="submit" class="gold">确认 ↵</button>
+          <button id="cancel">取消 Esc</button>
+        </div>
       </footer>
-    </section>
-    <aside>
-      <h3>Ⅲ　营造许可</h3>
-      <div id="grant"></div>
-      <div id="meter"></div>
-      <h3>Ⅳ　部件目录</h3>
-      <div id="edit">
-        <p id="price"></p>
-        <button id="submit">确认 ↵</button><button id="cancel">取消 Esc</button
-        ><button id="undo">撤销 ^Z</button>
-      </div>
-      <div id="parts"></div>
-      <p>
-        单击地面寻路，方向键 / WASD 行走。选部件再点地块，支持多选 16 格。R
-        转向，移动请先点原件再点空位。
-      </p>
-    </aside>
-  </main>
-  <script type="module" src="/game.js"></script>
+    </main>
+    <dialog id="menu" aria-labelledby="heading">
+      <nav>
+        <div class="brand"><i>✧</i> AUTOLIFE</div>
+        <div class="eyebrow">暮 钟 边 境</div>
+        <button data-page="map">Ⅰ　地图与寻路 <kbd>M</kbd></button>
+        <button data-page="build">Ⅱ　建造 <kbd>B</kbd></button>
+        <button data-page="pack">Ⅲ　背包与工具 <kbd>I</kbd></button>
+        <button data-page="town">Ⅳ　聚落与交易 <kbd>G</kbd></button>
+        <button data-page="settings">Ⅴ　系统设置 <kbd>P</kbd></button>
+        <button id="back">← 返回世界 <kbd>Esc</kbd></button>
+      </nav>
+      <article>
+        <div class="top"><span id="context"></span><span id="live"></span></div>
+        <h1 id="heading"></h1>
+        <section id="map">
+          <p id="guide"></p>
+          <h2>当前场景 · 地点与出口</h2>
+          <div id="routes"></div>
+        </section>
+        <section id="build">
+          <div class="row">
+            <strong id="grant"></strong
+            ><button id="undo">撤销上一笔 <kbd>Ctrl Z</kbd></button>
+          </div>
+          <div id="meter"></div>
+          <p>
+            选择部件后点击地块，最多 16
+            格。移动时先选原件。锁定项目显示所需等级。
+          </p>
+          <div id="parts"></div>
+        </section>
+        <section id="pack">
+          <h2>切换工具</h2>
+          <div id="tools"></div>
+          <h2>随身物资</h2>
+          <div id="bag"></div>
+        </section>
+        <section id="town">
+          <div id="society"></div>
+          <div id="places"></div>
+        </section>
+        <section id="settings">
+          <h2>本机显示</h2>
+          <label
+            >沉浸模式 · 隐藏徽标、导航键名与探索格位提示<input
+              type="checkbox"
+              id="minimal"
+          /></label>
+          <label>显示地块边线<input type="checkbox" id="grid" checked /></label>
+          <label
+            >地图缩放<select id="zoom">
+              <option value="1">100%</option>
+              <option value="1.25">125%</option>
+              <option value="1.5">150%</option>
+            </select></label
+          >
+          <div class="row">
+            <span id="saved"></span><button id="reset">恢复默认</button>
+          </div>
+          <h2>固定键位</h2>
+          <p>
+            WASD / 方向键移动，或点击地面寻路。E 执行当前动作，Q 点燃，1–4
+            切换工具。多个动作可点「其他动作」。
+          </p>
+          <p>
+            建造时 R 旋转，Enter 确认，Ctrl + Z 撤销。Esc
+            先关面板，再取消选择或路线。菜单打开时世界仍在运行。
+          </p>
+        </section>
+        <section id="choices"><div id="options"></div></section>
+      </article>
+    </dialog>
+    <script type="module" src="/game.js"></script>
+  </body>
 </html>

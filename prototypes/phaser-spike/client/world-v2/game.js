@@ -9,8 +9,8 @@ await Promise.all(
   }),
 )
 const $ = (id) => document.getElementById(id),
-  canvas = document.querySelector('canvas'),
-  ctx = canvas.getContext('2d')
+  canvas = document.querySelector('canvas')
+let ctx = canvas.getContext('2d')
 const tools = ['斧', '火把', '水桶', '放木'],
   colors = ['#f05869', '#fa96ca', '#fff5d9', '#bf98ff', '#709fff', '#ffbb48']
 let world,
@@ -25,6 +25,155 @@ let world,
   token = 0,
   reason = '',
   selected
+const menu = $('menu')
+const pages = {
+  map: '地图与寻路',
+  build: '建造',
+  pack: '背包与工具',
+  town: '聚落与交易',
+  settings: '系统设置',
+  choices: '选择动作',
+}
+const shortcuts = { m: 'map', b: 'build', i: 'pack', g: 'town', p: 'settings' }
+function closeMenu() {
+  if (menu.open) menu.close()
+  canvas.focus({ preventScroll: true })
+}
+function showPage(name) {
+  if (!world || busy || !$('network').hidden) return
+  for (const id of Object.keys(pages)) $(id).hidden = id !== name
+  for (const tab of menu.querySelectorAll('[data-page]'))
+    tab.setAttribute('aria-current', String(tab.dataset.page === name))
+  if (name === 'town') settlementInfo()
+  $('heading').textContent = pages[name]
+  $('context').textContent = $('location').textContent
+  if (name === 'choices') {
+    $('options').dataset.version = JSON.stringify(world.actions)
+    $('options').replaceChildren()
+    for (const a of world.actions)
+      button('options', a.label + ' · ' + a.target, () =>
+        act(a.op, { p: a.target }),
+      )
+  }
+  if (!menu.open) menu.showModal()
+  menu.querySelector('article').scrollTop = 0
+  const active =
+    menu.querySelector('[aria-current=true]') ||
+    $('options').firstChild ||
+    $('back')
+  active.focus()
+}
+for (const tab of document.querySelectorAll('[data-page]'))
+  tab.onclick = () => showPage(tab.dataset.page)
+menu.oncancel = (e) => {
+  e.preventDefault()
+  closeMenu()
+}
+$('back').onclick = closeMenu
+$('more').onclick = () => showPage('choices')
+$('retry').onclick = refresh
+$('stop').onclick = () => $('cancel').click()
+$('rotate').onclick = () => {
+  r = (r + 1) % 4
+  preview()
+  canvas.focus()
+}
+$('fire').onclick = () => {
+  const a = action('q')
+  if (!kind && a) act('q', { p: a.target })
+}
+const displayKey = 'autolife.v2.display'
+function display(reset = false) {
+  if (reset) {
+    $('minimal').checked = false
+    $('grid').checked = true
+    $('zoom').value = '1'
+  }
+  const prefs = {
+    minimal: $('minimal').checked,
+    grid: $('grid').checked,
+    zoom: $('zoom').value,
+  }
+  document.body.classList.toggle('minimal', prefs.minimal)
+  try {
+    localStorage.setItem(displayKey, JSON.stringify(prefs))
+    $('saved').textContent = '已保存到此浏览器'
+  } catch {
+    $('saved').textContent = '仅本次生效'
+  }
+  paint()
+}
+try {
+  const prefs = JSON.parse(localStorage.getItem(displayKey))
+  if (prefs) {
+    $('minimal').checked = !!prefs.minimal
+    $('grid').checked = prefs.grid !== false
+    if (['1', '1.25', '1.5'].includes(prefs.zoom)) $('zoom').value = prefs.zoom
+  }
+} catch {}
+for (const id of ['minimal', 'grid', 'zoom']) $(id).onchange = () => display()
+$('reset').onclick = () => display(true)
+display()
+function settlementInfo() {
+  const v = world.m.village
+  if (!v) {
+    $('society').textContent =
+      '此场景没有聚落生产数据。聚落实验档可在边境聚落查看。'
+    return
+  }
+  const a = v.residents[0],
+    b = v.animals[0]
+  const message = !v.grain
+    ? '暂无粮食，等待农夫交粮'
+    : !world.bag.石
+      ? '缺少石材'
+      : '到集市后点击「石材 ×1 换麦子 ×1」'
+  $('society').innerHTML = `<div class="stats">
+    <div>摊位库存<b>${v.grain}</b></div><div>持有石材<b>${world.bag.石}</b></div>
+    <div>持有麦子<b>${world.bag.麦子}</b></div><div>已交换<b>${v.trades} 次</b></div>
+    </div><p>${message}</p><h2>居民与牧场</h2>`
+  const details = document.createElement('p')
+  details.textContent = [
+    a.job +
+      ' ' +
+      a.name +
+      ' · ' +
+      a.activity +
+      ' · 体力 ' +
+      a.energy +
+      ' · 携粮 ' +
+      a.carry,
+    b.name + ' · ' + b.activity + ' · 饥饿 ' + b.hunger,
+    ...Object.values(v.plots).map(
+      (f) =>
+        f.kind + ' ' + f.growth + '/' + f.mature + ' · 已采收 ' + f.harvests,
+    ),
+  ].join('　／　')
+  $('society').append(details)
+}
+// Reuse the actual scene renderer at a smaller scale. No artwork download.
+const icons = new Map()
+function thumbnail(k, d) {
+  if (!icons.has(k)) {
+    const icon = document.createElement('canvas')
+    icon.width = icon.height = 92
+    const scene = ctx
+    try {
+      ctx = icon.getContext('2d')
+      ctx.translate(46, d.building ? 75 : 65)
+      if (d.building || d.tree || k === '书架') ctx.scale(0.62, 0.62)
+      item({ k, r: 0, age: 999 })
+      icons.set(k, icon.toDataURL())
+    } finally {
+      ctx = scene
+    }
+  }
+  const img = new Image()
+  img.alt = ''
+  img.src = icons.get(k)
+  return img
+}
+
 const eq = (a, b) => String(a) === String(b)
 const post = (path, data) =>
   fetch(path, {
@@ -129,7 +278,8 @@ function action(op) {
   )
 }
 async function act(op, data = {}) {
-  if (busy) return
+  if (busy || !world || !$('network').hidden) return
+  closeMenu()
   busy = true
   $('status').textContent =
     op === 'go' ? '寻路中 · ' + destination(data.p) : '正在确认…'
@@ -164,9 +314,12 @@ async function act(op, data = {}) {
           : changedMap
             ? '已抵达 ' + world.m.name
             : next.message)
+    if (next.message?.includes('换麦子') && !next.error)
+      $('status').textContent = '交换完成 · 持有麦子 ' + next.bag.麦子
     render()
   } catch {
-    $('status').textContent = '连接中断 · 请刷新确认存档'
+    $('network').hidden = false
+    $('status').textContent = '请求结果待核对，恢复时不会重复提交'
   } finally {
     busy = false
     $('primary').disabled = false
@@ -194,14 +347,25 @@ function render() {
   } = world
   $('location').textContent =
     m.name + '　' + p.join(' , ') + '　 / ' + m.w + '×' + m.h
-  $('bag').textContent = Object.entries(bag)
-    .slice(0, 5)
-    .map(([k, n]) => k + ' ' + n)
-    .join('　')
-  $('seeds').textContent = Object.entries(bag)
-    .slice(5)
-    .map(([k, n]) => k + ' ' + n)
-    .join(' · ')
+  $('bag').replaceChildren()
+  for (const [name, count] of Object.entries(bag)) {
+    const slot = document.createElement('div'),
+      qty = document.createElement('b')
+    qty.textContent = count
+    const symbol = document.createElement('i')
+    symbol.setAttribute('aria-hidden', 'true')
+    symbol.textContent =
+      { 木: '♧', 石: '◆', 水: '◊', 板: '▤', 纤维: '≋', 麦子: '♨' }[name] || '✿'
+    slot.append(symbol, name, qty)
+    $('bag').append(slot)
+  }
+  $('places').replaceChildren()
+  if (m.village) {
+    for (const place of ['集市', '牧场', '预留地'])
+      button('places', '前往' + place + '　›', () =>
+        act('go', { p: m.spots[place] }),
+      )
+  }
   $('guide').textContent =
     world.map === 'hall'
       ? '点「庄园外围」寻路。按画面下方按钮或 E 依次开门、继续寻路、切换地图。'
@@ -228,7 +392,11 @@ function render() {
     total +
     '"></meter>'
   if (m.terrain)
-    $('guide').textContent = '河流、湖泊和山岩挡路。木桥耗木 2，仅架在河流。试在 68,64 架桥，再拆 68,63 的旧桥。必须保留通往出口的路径。'
+    $('guide').textContent =
+      '河流、湖泊和山岩挡路。木桥耗木 2，仅架在河流。试在 68,64 架桥，再拆 68,63 的旧桥。必须保留通往出口的路径。'
+  if (m.village)
+    $('guide').textContent =
+      '预留地北一格 (73,48) 可建仓库。聚落菜单可查看农牧和交换情况。'
   for (const id of ['routes', 'parts', 'tools']) $(id).replaceChildren()
   function route(name, q, portal) {
     const b = button('routes', (portal ? '◇ ' : '') + name, () =>
@@ -242,8 +410,10 @@ function render() {
   for (const [key, g] of Object.entries(m.ports))
     route(g.name, key.split(',').map(Number), true)
   for (const [name, q] of Object.entries(m.spots)) route(name, q)
-  for (const [key, name] of Object.entries(m.closed))
-    $('routes').append(document.createTextNode('× ' + name + ' 封闭 '))
+  for (const [key, name] of Object.entries(m.closed)) {
+    const blocked = button('routes', name + ' · ' + key + '（封闭）', () => {})
+    blocked.disabled = true
+  }
   tools.forEach((t, i) =>
     button(
       'tools',
@@ -254,16 +424,31 @@ function render() {
   )
   for (const k of [...Object.keys(catalog), '移动', '拆除']) {
     const d = catalog[k]
-    button(
+    const part = button(
       'parts',
       (d?.tier > tier ? 'T' + d.tier + ' ' : '') + k,
       () => {
         clear()
+        closeMenu()
+        journey = undefined
+        $('status').textContent = ''
         kind = k
         render()
       },
       kind === k ? 'chosen' : d?.tier > tier ? 'lock' : '',
     )
+    if (d) {
+      part.disabled = d.tier > tier
+      const desc = document.createElement('div')
+      const cost = document.createElement('span')
+      cost.textContent = part.disabled
+        ? '需 T' + d.tier + ' 许可'
+        : Object.entries(d.recipe)
+            .map(([key, n]) => key + '×' + n + (bag[key] < n ? ' 不足' : ''))
+            .join(' ') || '无需材料'
+      desc.append(k, cost)
+      part.replaceChildren(thumbnail(k, d), desc)
+    }
   }
   const d = catalog[kind]
   $('price').textContent = d
@@ -274,7 +459,7 @@ function render() {
       Object.entries(d.recipe)
         .map(([k, v]) => k + ' ×' + v)
         .join(' ')
-    : '选择部件查看配方'
+    : kind
   paint()
 }
 function submit() {
@@ -286,13 +471,14 @@ $('cancel').onclick = () => {
   clear()
   journey = undefined
   $('status').textContent = ''
+  canvas.focus()
   render()
 }
 $('undo').onclick = () => act('undo')
 function pick(e) {
   const b = canvas.getBoundingClientRect(),
-    x = (e.clientX - b.left - b.width / 2) / 64,
-    y = (e.clientY - b.top - b.height / 2) / 32
+    x = ((e.clientX - b.left - b.width / 2) * canvas.width) / b.width / 64,
+    y = ((e.clientY - b.top - b.height / 2) * canvas.height) / b.height / 32
   return [Math.round(world.p[0] + x + y), Math.round(world.p[1] + y - x)]
 }
 canvas.onmousemove = (e) => {
@@ -306,7 +492,7 @@ canvas.onmouseleave = () => {
   preview()
 }
 canvas.onclick = (e) => {
-  if (!world || busy) return
+  if (!world || busy || !$('network').hidden) return
   const p = pick(e)
   if (kind) {
     if (kind === '移动' && !from) {
@@ -326,10 +512,25 @@ window.onkeydown = (e) => {
   if (!world || e.altKey || e.metaKey) return
   if (e.key === 'Enter' && e.target instanceof HTMLButtonElement) return
   const k = e.code === 'KeyE' ? 'e' : e.key.toLowerCase()
+  if (menu.open) {
+    if (
+      shortcuts[k] &&
+      !e.ctrlKey &&
+      !e.repeat &&
+      e.target.tagName !== 'SELECT'
+    ) {
+      e.preventDefault()
+      showPage(shortcuts[k])
+    }
+    return
+  }
+  if (!$('network').hidden || busy) return
+  if (shortcuts[k] && !e.ctrlKey && !e.repeat) return showPage(shortcuts[k])
   const delta = { w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] }[
     { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd' }[k] || k
   ]
   if (delta) {
+    if (kind) return
     e.preventDefault()
     const p = world.p.map((n, i) => n + delta[i])
     if (
@@ -353,14 +554,11 @@ window.onkeydown = (e) => {
     e.preventDefault()
     $('undo').click()
   }
-  if (k === 'enter') {
+  if (k === 'enter' && kind) {
     e.preventDefault()
     submit()
   }
-  if (k === 'r') {
-    r = (r + 1) % 4
-    preview()
-  }
+  if (k === 'r' && kind) $('rotate').click()
   if (tools[+k - 1]) act('tool', { tool: tools[+k - 1] })
   if (k === 'e') executePrimary()
   if (!kind && k === 'q' && action(k)) act(k, { p: action(k).target })
@@ -403,15 +601,21 @@ function item(o) {
   if (o.lit || o.fire) glow()
   if (k === '集市摊位') {
     block(18, '#bd9259', '#8d5939', '#543e32', 25)
-    poly('#974739', [-29,-36], [0,-52], [29,-36], [0,-20])
+    poly('#974739', [-29, -36], [0, -52], [29, -36], [0, -20])
     label('集市', -60)
   } else if (k === '隔墙') {
     block(32, '#a6a293', '#68645f', '#45423e', 26)
   } else if (k === '木桥') {
     for (let i = -2; i <= 2; i++) {
-      const x = 11 * i, y = x / 2
-      poly(i % 2 ? '#b18351' : '#c99b65', [x - 20,y + 5],[x + 10,y - 10],
-        [x + 20,y - 5],[x - 10,y + 10])
+      const x = 11 * i,
+        y = x / 2
+      poly(
+        i % 2 ? '#b18351' : '#c99b65',
+        [x - 20, y + 5],
+        [x + 10, y - 10],
+        [x + 20, y - 5],
+        [x - 10, y + 10],
+      )
     }
     for (const x of [-28, 0, 28]) {
       ctx.fillStyle = '#624027'
@@ -481,26 +685,39 @@ function item(o) {
   }
   if (o.fire) label('🔥 ' + o.fire, -55)
 }
-const terrainColors = { 河流: '#286983', 湖泊: '#225871', 山岩: '#555658', 沙地: '#b59a6d', 泥土: '#795941' }
+const terrainColors = {
+  河流: '#286983',
+  湖泊: '#225871',
+  山岩: '#555658',
+  沙地: '#b59a6d',
+  泥土: '#795941',
+}
 function paint() {
   if (!world) return
   const { p, m, time } = world
   const village = m.village
-  if (village) {
-    const a = village.residents[0], b = village.animals[0]
-    $('guide').textContent = [
-      '预留地北一格建仓库。点牧场观察生产。',
-      a.job + a.name + '（住宅 70,52）' + a.activity + ' 体力 ' + a.energy,
-      b.name + ' ' + b.activity + ' 饥饿 ' + b.hunger,
-      '集市库存 ' + village.grain + '，已换 ' + village.trades + '，持麦 ' + world.bag.麦子,
-      ...Object.values(village.plots).map(f => f.kind + ' ' + f.growth + '/' + f.mature),
-    ].join(' · ')
+  if (
+    menu.open &&
+    !$('town').hidden &&
+    $('society').dataset.tick !== String(time)
+  ) {
+    settlementInfo()
+    $('society').dataset.tick = time
   }
-  const W = (canvas.width = canvas.clientWidth),
-    H = (canvas.height = canvas.clientHeight)
+  const scale = Number($('zoom').value)
+  const W = (canvas.width = Math.round(canvas.clientWidth / scale)),
+    H = (canvas.height = Math.round(canvas.clientHeight / scale))
   const night = time % 600 >= 400
   $('clock').textContent =
     (night ? '☾ 夜' : '☼ 昼') + '　世界 ' + time + ' s · ×3'
+  $('live').textContent = $('network').hidden
+    ? $('clock').textContent
+    : '暂时离线'
+  $('edit').hidden = !kind
+  $('target').classList.toggle('editing', Boolean(kind))
+  $('target').hidden = !kind && !hover && !selected
+  $('stop').hidden = kind || !(journey || selected)
+  $('more').hidden = kind || world.actions.length < 2
   const focus =
       selected || hover || action('e')?.target || action('q')?.target || p,
     o = m.items[focus]
@@ -512,12 +729,15 @@ function paint() {
       ['↙', '↘', '↗', '↖'][r] +
       '　' +
       (kind === '移动' && !from ? '选择原件' : reason) +
-      (m.terrain && hover ? ' · ' + hover + ' ' + (m.terrain[hover] || '草地') : '')
+      (m.terrain && hover
+        ? ' · ' + hover + ' ' + (m.terrain[hover] || '草地')
+        : '')
     : [
         focus,
         o?.k ||
           m.ports[focus]?.name ||
-          village?.plots[focus]?.kind || m.terrain?.[focus] ||
+          village?.plots[focus]?.kind ||
+          m.terrain?.[focus] ||
           (m.walls[focus] ? '固定墙' : m.inside ? '木地板' : '草地'),
         o?.fire ? '燃烧中' : o?.hp ? '耐久 ' + o.hp : '',
         o?.stock != null ? '木材 ' + o.stock : '',
@@ -535,11 +755,21 @@ function paint() {
   const text = next ? '[E] ' + next.label + ' (' + next.target + ')' : ''
   if ($('primary').textContent !== text) $('primary').textContent = text
   const fire = action('q')
+  $('fire').hidden = kind || !fire
+  if (fire) $('fire').textContent = '[Q] ' + fire.label + ' · ' + fire.target
   $('hint').textContent = fire
-    ? '[Q] 点燃 ' + fire.target
-    : m.inside
-      ? '室内禁火 · 四向相邻互动'
-      : '金色入口 · 靠近后确认通行'
+    ? ''
+    : village && eq(p, m.spots.集市) && !village.grain
+      ? '集市暂无粮食 · 等待农夫交粮'
+      : village && eq(p, m.spots.集市) && !world.bag.石
+        ? '换麦子需要石材 ×1'
+        : world.tool === '水桶' && !world.bag.水 && !next
+          ? '水桶已空 · 到井边补水'
+          : world.tool === '火把'
+            ? m.inside
+              ? '室内禁火'
+              : '身旁没有可点燃的干燥物件'
+            : ''
   if (kind)
     $('hint').textContent =
       '已选 ' + cells.length + ' 格　·　点击增减　R 转向　↵ 提交　Esc 取消'
@@ -571,23 +801,29 @@ function paint() {
       const land = m.terrain?.[q]
       const water = land === '河流' || land === '湖泊'
       tile(
-        terrainColors[land] || (
-        m.wet[q]
-          ? '#34616b'
-          : m.inside
-            ? ['#614f42', '#685645', '#625144', '#695849'][i]
-            : ['#474d3b', '#4d5340', '#444b39', '#505440'][i]),
+        terrainColors[land] ||
+          (m.wet[q]
+            ? '#34616b'
+            : m.inside
+              ? ['#614f42', '#685645', '#625144', '#695849'][i]
+              : ['#474d3b', '#4d5340', '#444b39', '#505440'][i]),
       )
       if (water) {
         const offset = (i - 2) * 4
-        poly('#80bdc6', [offset - 8,2],[offset + 4,-4],[offset + 8,-4],[offset - 4,2])
+        poly(
+          '#80bdc6',
+          [offset - 8, 2],
+          [offset + 4, -4],
+          [offset + 8, -4],
+          [offset - 4, 2],
+        )
       }
       if (!land && !m.inside && i % 2) {
         poly('#89926b55', [-7, 5], [-11, -2], [-6, 3], [-3, -4], [-4, 4])
       }
       ctx.strokeStyle = '#0c14152a'
       ctx.lineWidth = 1
-      ctx.stroke()
+      if ($('grid').checked) ctx.stroke()
       const plot = village?.plots[q]
       if (plot) {
         tile(plot.kind === '麦田' ? '#795839' : '#54713b')
@@ -630,11 +866,11 @@ function paint() {
           ctx.fillStyle = '#403630'
           ctx.fillRect(8, -16, 10, 10)
         } else {
-          poly('#426777', [-10,3], [0,-31], [10,3])
+          poly('#426777', [-10, 3], [0, -31], [10, 3])
           ctx.fillStyle = '#dfb487'
           ctx.fillRect(-6, -37, 12, 12)
         }
-        label(actor.name, eq(q,p) ? -76 : -43)
+        label(actor.name, eq(q, p) ? -76 : -43)
         ctx.restore()
       }
     }
@@ -670,19 +906,35 @@ async function refresh() {
     const next = await fetch('/state').then((r) => r.json())
     if (busy || world?.rev !== rev) return
     if (next.navigation !== 2) {
+      $('network').hidden = false
       $('status').textContent = '服务端版本不匹配 · 请重启 V2 服务并刷新'
       return
     }
+    if (!$('network').hidden || !world) {
+      $('network').hidden = true
+      $('status').textContent = ''
+    }
     if (next.rev !== rev) {
+      if (menu.open) closeMenu()
       journey = undefined
       clear()
     }
     catalog = next.catalog
     world = next
+    if (
+      menu.open &&
+      !$('choices').hidden &&
+      $('options').dataset.version !== JSON.stringify(world.actions)
+    ) {
+      closeMenu()
+      $('status').textContent = '可用动作已变化，请重新选择'
+    }
     if (next.rev !== rev) render()
     else paint()
   } catch {
-    $('status').textContent = '暂时离线'
+    $('network').hidden = false
+    $('live').textContent = '暂时离线'
+    if (menu.open) closeMenu()
   }
 }
 await refresh()
