@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autolife · 实验世界观察</title>
+
+<style>
+body{background:#16181b;color:#eadcc2;font:16px/1.6 system-ui;margin:4vw}
+header{color:#dcaf74;letter-spacing:.15em}h1{font-size:1.5rem}
+main{display:flex;gap:2rem;flex-wrap:wrap}canvas{width:min(850px,90vw);background:#202324;border:1px solid #65563f}
+aside{flex:1;min-width:240px}pre{font:inherit;white-space:pre-wrap;overflow:auto;max-height:36vh}
+small{color:#baa98e}#status{color:#ffce87}
+</style>
+<header>✧ AUTOLIFE　/　ZERO　·　只读</header>
+<h1 id="status">连接实验世界…</h1>
+<main><section><canvas width="1200" height="640"></canvas><br>
+<small>等距物件分布示意 · 金色为物件，红框为宿主提供的镜头位置，不代表角色</small></section>
+<aside><header>两次快照间的变化</header><pre id="changes">等待首个快照</pre>
+<header>当前物件 · 坐标 / 朝向</header><pre id="list"></pre></aside></main>
+<small>只比较观察期间的物件与朝向，不是操作日志，不能据此判断是谁做的改动。</small>
+<script>
+const el = id => document.getElementById(id)
+const ctx = document.querySelector('canvas').getContext('2d')
+let prev, entries
+function draw(s) {
+  const scale = 1140 / (s.w + s.h)
+  ctx.clearRect(0,0,1200,640)
+  function tile([x,y],color,outline=false) {
+    const a = 600 + (x-y-(s.w-s.h)/2)*scale
+    const b = 320 + (x+y+1-(s.w+s.h)/2)*scale/2
+    ctx.beginPath()
+    ctx.moveTo(a-scale,b);ctx.lineTo(a,b-scale/2)
+    ctx.lineTo(a+scale,b);ctx.lineTo(a,b+scale/2);ctx.closePath()
+    ctx.fillStyle=color;ctx.strokeStyle=color
+    ctx.lineWidth=3
+    if (outline) ctx.stroke()
+    else ctx.fill()
+  }
+  for(let x=0;x<s.w;x++) for(let y=0;y<s.h;y++)
+    tile([x,y],(x+y)%2?'#414e40':'#3d483b')
+  for(const o of s.items) tile(o.p,'#e5b971')
+  if(s.camera) tile(s.camera,'#ff726a',true)
+}
+async function refresh(){
+  try {
+    const response=await fetch('/state')
+    if(!response.ok) throw Error()
+    const s=await response.json()
+    const current=new Map(s.items.map(o=>[String(o.p),o.k+' / '+(o.r??'—')]))
+    if(!prev || prev.map!==s.map || s.rev<prev.rev || s.time<prev.time){
+      el('changes').textContent='已建立观察基线，不推测此前改动。'
+    }else{
+      const lines=[]
+      for(const key of new Set([...entries.keys(),...current.keys()])){
+        if(entries.get(key)!==current.get(key))
+          lines.push(key+'　'+(entries.get(key)??'空')+' → '+(current.get(key)??'空'))
+      }
+      if(lines.length) el('changes').textContent='版本 '+prev.rev+' → '+s.rev+'\n'+lines.join('\n')
+    }
+    el('status').textContent='本机 :'+s.source+' · '+s.map+' · 版本 '+s.rev+' · '+s.time+' 秒 · '+s.items.length+' 件'
+    el('list').textContent=Array.from(current,([k,v])=>k+'　'+v).join('\n')||'暂无物件'
+    if(!prev || prev.rev!==s.rev || prev.map!==s.map || JSON.stringify(prev.items)!==JSON.stringify(s.items) || String(prev.camera)!==String(s.camera))draw(s)
+    entries=current;prev=s
+  }catch{
+    prev=null
+    el('status').textContent='未连接或不是兼容的 Zero V2 端口，自动重连中'
+    el('list').textContent=el('changes').textContent=''
+    ctx.clearRect(0,0,1200,640)
+  }finally{setTimeout(refresh,1500)}
+}
+refresh()
+</script></html>
