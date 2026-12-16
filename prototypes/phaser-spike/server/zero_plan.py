@@ -89,6 +89,15 @@ def apply_plan(cognition, update, seq, now):
     return {"status": "applied", "action": action, "plan_id": plan_id, "error": None}
 
 
+def attempted_actions(raw):
+    """Which plan operations the submitted object tried to express."""
+    if not isinstance(raw, dict):
+        return []
+    if isinstance(raw.get("action"), str):
+        return [raw["action"]]
+    return sorted(key for key in raw if key in PLAN_ACTIONS)
+
+
 def plan_feedback(raw, receipt, converted, error):
     """The plan half of a round's feedback, reported separately from the world."""
     out = {
@@ -99,6 +108,7 @@ def plan_feedback(raw, receipt, converted, error):
         "error": error,
     }
     if error:
+        out["attempted"] = attempted_actions(raw)
         out["submitted"] = raw
         out["legal_format"] = plan_format_text()
     return out
