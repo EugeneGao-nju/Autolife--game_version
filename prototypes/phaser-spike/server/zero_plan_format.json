@@ -1,0 +1,3 @@
+{
+  "plan_format": "计划（plan）是可选字段，与世界动作分开记录。合法写法只有下面三种，键名必须原样使用：\n创建：{\"plan\":{\"action\":\"create\",\"text\":\"你的计划内容\"}}\n修改：{\"plan\":{\"action\":\"update\",\"id\":\"p-12\",\"text\":\"新的内容\",\"status\":\"active\"}}\n（text 与 status 均可省略；status 只能是 active、paused、completed）\n放弃：{\"plan\":{\"action\":\"abandon\",\"id\":\"p-12\"}}\n计划编号由系统分配，会出现在你下一轮看到的 plans 里。不要自造编号，也不要把 create、update、abandon 写成键名。\n计划是否被接受，会在下一轮的计划反馈里单独告诉你；世界动作的成功与否另行反馈，两者互不替代。"
+}

@@ -26,6 +26,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from zero_plan import (  # noqa: E402
+    PLAN_ACTIONS,
+    PLAN_STATUSES,
+    apply_plan,
+    normalize_plan,
+    plan_feedback,
+)
+
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / ".work" / "world-v2" / "zero-continuity"
 HOST_SCRIPT = "server/zero-host.mjs"
@@ -35,8 +43,6 @@ REPORT_EVERY = 50
 MAX_EXPERIENCE = 4000
 ACTION_FIELDS = {"op", "kind", "cells", "r", "from"}
 CONTINUITY_FIELDS = {"experience", "plan"}
-PLAN_STATUSES = {"active", "paused", "completed", "abandoned"}
-PLAN_ACTIONS = {"create", "update", "abandon"}
 BROWSERS = (
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
     r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
@@ -177,35 +183,6 @@ class FileLock:
             finally:
                 self.handle.close()
                 self.handle = None
-
-
-def normalize_plan(update):
-    """Accept both the flat and the nested plan shape the model may emit.
-
-    Returns (plan, converted). Ambiguous or mixed objects raise instead of being
-    guessed at, so the existing validation stays the only authority on meaning.
-    """
-    if not isinstance(update, dict) or not update:
-        return update, False
-    keys = set(update)
-    if "action" in keys:
-        if keys & PLAN_ACTIONS:
-            raise ValueError("计划对象同时给出 action 和嵌套动作，含义冲突")
-        return update, False
-    nested = keys & PLAN_ACTIONS
-    if not nested:
-        return update, False
-    if len(nested) > 1:
-        raise ValueError("计划对象同时给出多个动作，含义冲突")
-    action = next(iter(nested))
-    payload = update[action]
-    if not isinstance(payload, dict):
-        raise ValueError("计划动作的值必须是对象")
-    if keys - nested:
-        raise ValueError("计划对象混用了嵌套与平铺字段")
-    if "action" in payload:
-        raise ValueError("计划动作的值里不能再给出 action")
-    return {"action": action, **payload}, True
 
 
 def validate_decision(choice):
@@ -469,6 +446,8 @@ class Experiment:
             for key in ("decision_seq", "decision_source", "status", "execution",
                         "saved", "rev", "changed", "error", "message", "recovered", "at")
         }
+        if feedback.get("plan"):
+            out["plan"] = feedback["plan"]
         delta = feedback.get("delta")
         if delta:
             out["delta"] = {
@@ -518,45 +497,6 @@ class Experiment:
             "limits": deepcopy(state.get("limits")),
         }
         return result
-
-    def _apply_plan(self, cognition, update, seq):
-        if update is None:
-            return None
-        if not isinstance(update, dict) or update.get("action") not in {"create", "update", "abandon"}:
-            raise ValueError("计划操作无效")
-        action = update["action"]
-        if action == "create":
-            text = update.get("text")
-            if not isinstance(text, str) or not text.strip():
-                raise ValueError("新计划需要文本")
-            plan = {
-                "id": "p-" + str(seq),
-                "text": text.strip(),
-                "status": "active",
-                "created_seq": seq,
-                "updated_seq": seq,
-                "history": [{"seq": seq, "action": "create", "at": utcnow()}],
-            }
-            cognition["plans"].append(plan)
-            return plan["id"]
-        plan_id = update.get("id")
-        plan = next((item for item in cognition["plans"] if item["id"] == plan_id), None)
-        if not plan:
-            raise ValueError("计划不存在")
-        if action == "update":
-            if "text" in update:
-                if not isinstance(update["text"], str) or not update["text"].strip():
-                    raise ValueError("计划文本无效")
-                plan["text"] = update["text"].strip()
-            if "status" in update:
-                if update["status"] not in PLAN_STATUSES - {"abandoned"}:
-                    raise ValueError("计划状态无效")
-                plan["status"] = update["status"]
-        else:
-            plan["status"] = "abandoned"
-        plan["updated_seq"] = seq
-        plan["history"].append({"seq": seq, "action": action, "at": utcnow()})
-        return plan_id
 
     def _execute(self, send, choice, before, progress=None):
         try:
@@ -644,14 +584,16 @@ class Experiment:
             "result": feedback,
             "note": decision["experience"] if decision else None,
         }
+        raw_plan = decision["plan"] if decision else None
+        receipt = None
         plan_error = None
         plan_normalized = False
-        raw_plan = decision["plan"] if decision else None
         try:
             plan_update, plan_normalized = normalize_plan(raw_plan)
-            self._apply_plan(cognition, plan_update, seq)
+            receipt = apply_plan(cognition, plan_update, seq, utcnow())
         except ValueError as error:
             plan_error = str(error)
+        feedback["plan"] = plan_feedback(raw_plan, receipt, plan_normalized, plan_error)
         if plan_error:
             feedback["plan_error"] = plan_error
         if plan_normalized:
@@ -1054,6 +996,22 @@ class Experiment:
                             "cost_cny": 0.0, "credits": 0.0,
                         }
                         measured = call_usage.get(meter) if isinstance(call_usage, dict) else None
+                        if isinstance(call_usage, dict) and call_usage.get("billing") == "unknown":
+                            # The call ran but its cost cannot be confirmed. Record it
+                            # as unknown, never as zero, and do not act on its decision.
+                            state["billing_unknown"] = state.get("billing_unknown", 0) + 1
+                            state["call_failures"] += 1
+                            state["failure_streak"] += 1
+                            append_event(self.events_path, {
+                                "event": "billing_unknown", "decision_seq": seq,
+                                "call": call_usage, "at": utcnow(),
+                            })
+                            self._save_state(state)
+                            self.pending_path.unlink(missing_ok=True)
+                            if state["failure_streak"] >= max_consecutive_failures:
+                                state["status"] = "call_failure_limit"
+                                break
+                            continue
                         if not isinstance(measured, (int, float)) or isinstance(measured, bool):
                             state["status"] = "error"
                             raise RuntimeError("模型用量计量缺失")

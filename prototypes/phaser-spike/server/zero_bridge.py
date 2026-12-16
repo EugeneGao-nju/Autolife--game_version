@@ -18,11 +18,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
+from zero_plan import (
+    apply_plan,
+    normalize_plan,
+    plan_feedback,
+    plan_format_text,
+)
+
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / ".work" / "world-v2" / "zero-bridge"
 ACTION_FIELDS = {"op", "kind", "cells", "r", "from"}
 CONTINUITY_FIELDS = {"experience", "plan"}
-PLAN_STATUSES = {"active", "paused", "completed", "abandoned"}
 MAX_OBJECTS = 400
 MAX_RESERVED = 400
 MAX_HISTORY = 20
@@ -38,8 +44,8 @@ PROTOCOL_PROMPT = (
     "2. {\"op\":\"edit\",\"kind\":\"拆除\",\"cells\":[[x,y],...],\"r\":0-3} 移除格内物件。\n"
     "3. {\"op\":\"edit\",\"kind\":\"移动\",\"cells\":[[x,y]],\"r\":0-3,\"from\":[x,y]} 把一个物件移到空位。\n"
     "4. {\"op\":\"wait\"} 不操作。\n"
-    "可附加 \"experience\"（字符串，记录你这一轮的经历）与 \"plan\""
-    "（对象：create 需 text；update 需 id，可附 text 和 status；abandon 需 id）。\n"
+    "可附加 \"experience\"（字符串，记录你这一轮的经历）。\n"
+    + plan_format_text() + "\n"
     "你不能移动玩家、不能切换工具、不能执行需要站在旁边的动作，也没有撤销操作。\n"
     "所有指令都由游戏引擎校验；被拒绝时返回真实错误，不会伪造成功。\n"
     "仍然生效的游戏规则：建造消耗 bag 中的材料，受 tier 等级、capacity 容量和每笔 16 格限制；"
@@ -357,39 +363,6 @@ def validate_decision(choice):
     return action
 
 
-def apply_plan(cognition, update, seq):
-    if update is None:
-        return None
-    if not isinstance(update, dict) or update.get("action") not in {"create", "update", "abandon"}:
-        raise ValueError("计划操作无效")
-    if update["action"] == "create":
-        text = update.get("text")
-        if not isinstance(text, str) or not text.strip():
-            raise ValueError("新计划需要文本")
-        plan = {"id": "p-%d" % seq, "text": text.strip(), "status": "active",
-                "created_seq": seq, "updated_seq": seq,
-                "history": [{"seq": seq, "action": "create", "at": utcnow()}]}
-        cognition["plans"].append(plan)
-        return plan["id"]
-    plan = next((item for item in cognition["plans"] if item["id"] == update.get("id")), None)
-    if not plan:
-        raise ValueError("计划不存在")
-    if update["action"] == "update":
-        if "text" in update:
-            if not isinstance(update["text"], str) or not update["text"].strip():
-                raise ValueError("计划文本无效")
-            plan["text"] = update["text"].strip()
-        if "status" in update:
-            if update["status"] not in PLAN_STATUSES - {"abandoned"}:
-                raise ValueError("计划状态无效")
-            plan["status"] = update["status"]
-    else:
-        plan["status"] = "abandoned"
-    plan["updated_seq"] = seq
-    plan["history"].append({"seq": seq, "action": update["action"], "at": utcnow()})
-    return plan["id"]
-
-
 def load_host(path):
     path = Path(path).resolve(strict=True)
     spec = importlib.util.spec_from_file_location("private_zero_host", path)
@@ -478,16 +451,21 @@ def run_once(server, directory, host=None, dry_run=False, authorize=False, expec
                           "message": committed.get("message"),
                           "blockedDoor": committed.get("blockedDoor"),
                           "rev": committed.get("rev")}
+    raw_plan = choice.get("plan") if isinstance(choice, dict) else None
+    receipt = None
     plan_error = None
+    plan_normalized = False
     try:
-        apply_plan(cognition, choice.get("plan") if isinstance(choice, dict) else None, seq)
+        plan_update, plan_normalized = normalize_plan(raw_plan)
+        receipt = apply_plan(cognition, plan_update, seq, utcnow())
     except ValueError as error:
         plan_error = str(error)
+    plan_report = plan_feedback(raw_plan, receipt, plan_normalized, plan_error)
     feedback = {
         "decision_seq": seq, "status": result["status"], "execution": result["execution"],
         "error": result.get("error"), "message": result.get("message"),
         "rev": result.get("rev", snapshot["rev"]), "usage": usage,
-        "plan_error": plan_error, "at": utcnow(),
+        "plan": plan_report, "plan_error": plan_error, "at": utcnow(),
     }
     record = {
         "decision_seq": seq,
@@ -509,6 +487,9 @@ def run_once(server, directory, host=None, dry_run=False, authorize=False, expec
     append_event(events_path, {"decision_seq": seq, "choice": record["choice"],
                                "result": feedback, "rev_before": snapshot["rev"],
                                "rev_after": after["rev"], "at": utcnow()})
+    if plan_normalized and not plan_error:
+        append_event(events_path, {"event": "plan_format_normalized",
+                                   "decision_seq": seq, "raw": raw_plan, "at": utcnow()})
     if hasattr(host, "receive_feedback"):
         host.receive_feedback(feedback)
     report.update({"status": result["status"], "decision": choice, "result": result,

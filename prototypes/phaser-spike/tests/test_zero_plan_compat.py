@@ -191,6 +191,28 @@ class PlanCompatibilityTest(unittest.TestCase):
         self.assertEqual(stats["by_phase"]["B"]["committed"], 0)
         self.assertEqual(stats["by_phase"]["B"]["waits"], 1)
 
+    def test_rejected_plan_is_reported_separately_in_the_next_round(self):
+        experiment = Experiment.fresh(self.directory, "initial")
+        bad = {"create": {"text": "甲"}, "update": {"id": "p-1"}}
+        self.run_rounds(experiment, [
+            {"op": "edit", "kind": "石路", "cells": [[60, 60]], "r": 0, "plan": bad},
+        ])
+        second = Stub([{"op": "wait"}])
+        experiment.run(second, max_seconds=120, max_calls=1, max_cost_cny=1,
+                       snapshot_every=0, screenshot_every=0, report_every=0)
+        feedback = second.observations[0]["continuity"]["previous_feedback"]
+        # the world half succeeded
+        self.assertEqual(feedback["status"], "committed")
+        self.assertTrue(feedback["saved"])
+        self.assertTrue(feedback["changed"])
+        # the plan half failed and is reported on its own
+        plan = feedback["plan"]
+        self.assertEqual(plan["status"], "rejected")
+        self.assertIn("含义冲突", plan["error"])
+        self.assertEqual(plan["submitted"], bad)
+        self.assertIn('"action":"create"', plan["legal_format"])
+        self.assertIn("不要把 create、update、abandon 写成键名", plan["legal_format"])
+
     def test_world_and_archive_are_untouched_by_the_fix(self):
         experiment = Experiment.fresh(self.directory, "initial")
         self.run_rounds(experiment, [

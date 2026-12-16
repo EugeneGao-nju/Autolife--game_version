@@ -8,7 +8,20 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
+import time
 from pathlib import Path
+
+
+def _backup(source, target, mode):
+    src = sqlite3.connect(source.as_uri() + mode, uri=bool(mode), timeout=5)
+    try:
+        dst = sqlite3.connect(target)
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+    finally:
+        src.close()
 
 
 def copy_save(source, target):
@@ -19,19 +32,25 @@ def copy_save(source, target):
     if source == target:
         raise SystemExit("源与目标不能相同")
     target.parent.mkdir(parents=True, exist_ok=True)
-    src = sqlite3.connect(source.as_uri() + "?mode=ro", uri=True, timeout=5)
+    recovered = False
     try:
-        dst = sqlite3.connect(target)
         try:
-            src.backup(dst)
-        finally:
-            dst.close()
+            _backup(source, target, "?mode=ro")
+        except sqlite3.Error:
+            # A killed server can leave a hot journal that a read-only handle
+            # cannot roll back. Retry once, then allow recovery on the source.
+            target.unlink(missing_ok=True)
+            time.sleep(1.0)
+            try:
+                _backup(source, target, "?mode=ro")
+            except sqlite3.Error:
+                target.unlink(missing_ok=True)
+                _backup(source, target, "")
+                recovered = True
     except sqlite3.Error as error:
         target.unlink(missing_ok=True)
         raise SystemExit(
             "无法复制（游戏服务可能仍在运行，请先停止）：%s" % error) from error
-    finally:
-        src.close()
     check = sqlite3.connect(target.as_uri() + "?mode=ro", uri=True)
     try:
         if check.execute("PRAGMA quick_check").fetchone()[0] != "ok":
@@ -50,6 +69,7 @@ def copy_save(source, target):
         "time": world.get("time"),
         "map": world.get("map"),
         "history_rows": history,
+        "source_recovered": recovered,
         "objects": sum(len(m.get("items", {})) for m in world.get("maps", {}).values()),
     }
 

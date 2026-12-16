@@ -1,6 +1,7 @@
 // Agent 0 bridge for the current V2 engine. Pure helpers over a world state:
 // host-issued creative grant, incremental observation, region queries and
 // world-level diffs. Every world change still goes through the engine.
+import { readFileSync } from 'node:fs'
 import {
   apply,
   catalog,
@@ -9,6 +10,11 @@ import {
   terrainSample,
   tick,
 } from './world-v2.mjs'
+
+// One canonical description of the plan interface, shared with the Python side.
+const PLAN_FORMAT = JSON.parse(
+  readFileSync(new URL('./zero_plan_format.json', import.meta.url), 'utf8'),
+).plan_format
 
 export const ENGINE_FIELDS = { edit: ['kind', 'cells', 'r', 'from'], undo: [] }
 export const HOST_FIELDS = { tick: ['n'], look: ['map', 'rect'] }
@@ -28,8 +34,8 @@ export const PROTOCOL = {
     '2. {"op":"edit","kind":"拆除","cells":[[x,y],...],"r":0-3} 移除格内物件。\n' +
     '3. {"op":"edit","kind":"移动","cells":[[x,y]],"r":0-3,"from":[x,y]} 把一个物件移到空位。\n' +
     '4. {"op":"wait"} 不操作。\n' +
-    '可附加 "experience"（字符串，记录你这一轮的经历）与 "plan"' +
-    '（对象：create 需 text；update 需 id，可附 text 和 status；abandon 需 id）。\n' +
+    '可附加 "experience"（字符串，记录你这一轮的经历）。\n' +
+    PLAN_FORMAT + '\n' +
     '除此之外没有其他可用动作：你不能移动角色、不能切换工具、不能执行需要站在旁边的动作，' +
     '也不能撤销或推进时间。\n' +
     '所有指令都由游戏引擎校验；被拒绝时返回真实错误，不会伪造成功。\n' +
