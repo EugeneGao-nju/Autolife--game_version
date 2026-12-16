@@ -270,6 +270,24 @@ class ContinuousTest(unittest.TestCase):
         self.assertTrue(state["last_feedback"]["recovered"])
         self.assertFalse(experiment.pending_path.exists())
 
+    def test_restarting_after_a_building_still_loads_the_save(self):
+        experiment = self.fresh()
+        decisions = Decisions([
+            {"op": "edit", "kind": "住宅", "cells": [[50, 60]], "r": 0},
+        ])
+        state = experiment.run(decisions, max_seconds=120, max_calls=1, max_cost_cny=1,
+                               snapshot_every=0, screenshot_every=0, report_every=0)
+        self.assertEqual(state["last_rev"], 1)
+        with World(experiment.directory, capture=False) as send:
+            observation = send("observe")
+        houses = [item["id"] for item in observation["maps"]
+                  if item["id"].startswith("house")]
+        self.assertTrue(houses)
+        with World(experiment.directory, capture=False) as send:
+            again = send("observe")
+        self.assertEqual(again["rev"], 1)
+        self.assertEqual(again["map"]["id"], "town")
+
     def test_screenshot_capture(self):
         if not browser_path():
             self.skipTest("未找到可用的无头浏览器")

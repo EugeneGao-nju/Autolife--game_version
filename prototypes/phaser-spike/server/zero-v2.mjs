@@ -139,7 +139,11 @@ export function grantComplete(s) {
   if (!Object.keys(catalog).every((name) => (g.types || []).includes(name)))
     return false
   if (!(g.scope || []).includes('interiors')) return false
-  return Object.keys(s.maps).every((id) => (g.scope || []).includes(id))
+  // Mirror the engine: buildings create interiors that the 'interiors' scope
+  // entry already authorises, so they must not appear in the literal list.
+  return Object.keys(s.maps).every(
+    (id) => g.scope.includes(id) || (id.startsWith('house') && g.scope.includes('interiors')),
+  )
 }
 
 export function experiment(sample) {
