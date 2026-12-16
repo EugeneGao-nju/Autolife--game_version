@@ -36,6 +36,7 @@ MAX_EXPERIENCE = 4000
 ACTION_FIELDS = {"op", "kind", "cells", "r", "from"}
 CONTINUITY_FIELDS = {"experience", "plan"}
 PLAN_STATUSES = {"active", "paused", "completed", "abandoned"}
+PLAN_ACTIONS = {"create", "update", "abandon"}
 BROWSERS = (
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
     r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
@@ -176,6 +177,35 @@ class FileLock:
             finally:
                 self.handle.close()
                 self.handle = None
+
+
+def normalize_plan(update):
+    """Accept both the flat and the nested plan shape the model may emit.
+
+    Returns (plan, converted). Ambiguous or mixed objects raise instead of being
+    guessed at, so the existing validation stays the only authority on meaning.
+    """
+    if not isinstance(update, dict) or not update:
+        return update, False
+    keys = set(update)
+    if "action" in keys:
+        if keys & PLAN_ACTIONS:
+            raise ValueError("计划对象同时给出 action 和嵌套动作，含义冲突")
+        return update, False
+    nested = keys & PLAN_ACTIONS
+    if not nested:
+        return update, False
+    if len(nested) > 1:
+        raise ValueError("计划对象同时给出多个动作，含义冲突")
+    action = next(iter(nested))
+    payload = update[action]
+    if not isinstance(payload, dict):
+        raise ValueError("计划动作的值必须是对象")
+    if keys - nested:
+        raise ValueError("计划对象混用了嵌套与平铺字段")
+    if "action" in payload:
+        raise ValueError("计划动作的值里不能再给出 action")
+    return {"action": action, **payload}, True
 
 
 def validate_decision(choice):
@@ -604,6 +634,7 @@ class Experiment:
             "message": outcome["message"],
             "error": outcome["error"],
             "usage": usage,
+            "plans_seen": outcome.get("plans_seen"),
             "recovered": recovered,
             "at": utcnow(),
         }
@@ -614,12 +645,17 @@ class Experiment:
             "note": decision["experience"] if decision else None,
         }
         plan_error = None
+        plan_normalized = False
+        raw_plan = decision["plan"] if decision else None
         try:
-            self._apply_plan(cognition, decision["plan"] if decision else None, seq)
+            plan_update, plan_normalized = normalize_plan(raw_plan)
+            self._apply_plan(cognition, plan_update, seq)
         except ValueError as error:
             plan_error = str(error)
         if plan_error:
             feedback["plan_error"] = plan_error
+        if plan_normalized:
+            feedback["plan_format"] = "nested-normalized"
         cognition["experiences"].append(experience)
         atomic_json(self.cognition_path, cognition)
         append_event(self.events_path, {
@@ -628,6 +664,11 @@ class Experiment:
             "choice": experience["choice"],
             "result": feedback,
         })
+        if plan_normalized and not plan_error:
+            append_event(self.events_path, {
+                "event": "plan_format_normalized", "decision_seq": seq,
+                "raw": raw_plan, "at": utcnow(),
+            })
         state["decision_seq"] = seq
         state["last_rev"] = outcome["rev"]
         state["last_feedback"] = feedback
@@ -714,6 +755,110 @@ class Experiment:
         if not payload.get("saved"):
             raise RuntimeError("截图保存失败：" + str(payload.get("error")))
         return payload
+
+    def mark_phase(self, name, start_seq=None, **info):
+        """Record an experiment phase boundary without touching the world.
+
+        A phase owns every round from start_seq onward, so boundaries must not
+        overlap; the default is the next round after the current one.
+        """
+        state, cognition = self._load()
+        phases = state.setdefault("phases", {})
+        first = state["decision_seq"] + 1 if start_seq is None else int(start_seq)
+        entry = {"at": utcnow(), "start_seq": first,
+                 "marked_at_seq": state["decision_seq"],
+                 "rev": state["last_rev"], "credits": state["credits"], **info}
+        phases[name] = entry
+        self._save_state(state)
+        append_event(self.events_path, {"event": "phase", "phase": name, **entry})
+        return entry
+
+    def stats(self):
+        state, cognition = self._load()
+        phases = state.get("phases") or {}
+        boundaries = sorted((value.get("start_seq", 0), key)
+                            for key, value in phases.items())
+        events = []
+        if self.events_path.exists():
+            for line in self.events_path.read_text(encoding="utf-8").splitlines():
+                try:
+                    events.append(json.loads(line))
+                except ValueError:
+                    continue
+        decisions = [item for item in events if "result" in item]
+
+        def phase_of(seq):
+            current = None
+            for start, name in boundaries:
+                if seq >= start:
+                    current = name
+            return current
+
+        intents = ("计划", "下一步", "打算", "接下来", "后续", "将要", "准备", "先", "待")
+        buckets = {}
+        for item in decisions:
+            name = phase_of(item.get("decision_seq", 0)) or "unassigned"
+            bucket = buckets.setdefault(name, {
+                "rounds": 0, "plan_attempts": 0, "plan_create": 0, "plan_update": 0,
+                "plan_abandon": 0, "plan_errors": 0, "plan_normalized": 0,
+                "plans_seen_rounds": 0, "intent_notes": 0, "notes": 0,
+                "added": 0, "removed": 0, "changed": 0, "waits": 0, "max_wait_streak": 0,
+                "committed": 0, "rejected": 0, "invalid": 0, "credits": 0.0,
+                "first_plan_seq": None,
+            })
+            result = item["result"]
+            choice = item.get("choice") or {}
+            bucket["rounds"] += 1
+            bucket["credits"] = round(bucket["credits"] + float(
+                (result.get("usage") or {}).get("credits") or 0), 6)
+            status = result.get("status")
+            if status == "committed":
+                bucket["committed"] += 1
+            elif status in {"rejected", "preview_rejected"}:
+                bucket["rejected"] += 1
+            elif status == "invalid":
+                bucket["invalid"] += 1
+            if status == "wait":
+                bucket["waits"] += 1
+            delta = result.get("delta") or {}
+            bucket["added"] += (delta.get("added") or {}).get("total", 0)
+            bucket["removed"] += (delta.get("removed") or {}).get("total", 0)
+            bucket["changed"] += (delta.get("changed") or {}).get("total", 0)
+            streak = bucket.get("wait_run", 0) + 1 if status == "wait" else 0
+            bucket["wait_run"] = streak
+            bucket["max_wait_streak"] = max(bucket["max_wait_streak"], streak)
+            if choice.get("plan"):
+                bucket["plan_attempts"] += 1
+            if result.get("plan_error"):
+                bucket["plan_errors"] += 1
+            if result.get("plan_format"):
+                bucket["plan_normalized"] += 1
+            if result.get("plans_seen"):
+                bucket["plans_seen_rounds"] += 1
+            note = choice.get("experience") or ""
+            if note:
+                bucket["notes"] += 1
+                if any(word in note for word in intents):
+                    bucket["intent_notes"] += 1
+            raw_plan = choice.get("plan") or {}
+            try:
+                flat, _ = normalize_plan(raw_plan)
+            except ValueError:
+                flat = raw_plan if isinstance(raw_plan, dict) else {}
+            action = flat.get("action") if isinstance(flat, dict) else None
+            if action in ("create", "update", "abandon"):
+                bucket["plan_" + action] += 1
+            if not result.get("plan_error") and action == "create":
+                if bucket["first_plan_seq"] is None:
+                    bucket["first_plan_seq"] = item.get("decision_seq")
+        for plan in cognition["plans"]:
+            created = plan.get("created_seq", 0)
+            name = phase_of(created) or "unassigned"
+            buckets.setdefault(name, {})["plans_alive"] = \
+                buckets.get(name, {}).get("plans_alive", 0) + 1
+        return {"decision_seq": state["decision_seq"], "credits": state["credits"],
+                "phases": phases, "plans_total": len(cognition["plans"]),
+                "by_phase": buckets}
 
     def report(self, state, cognition, observation, seq):
         self.reports_dir.mkdir(parents=True, exist_ok=True)
@@ -932,6 +1077,7 @@ class Experiment:
                             })
 
                         outcome = self._execute(send, choice, before, progress)
+                        outcome["plans_seen"] = len(observation["continuity"]["plans"])
                         record = self._record(state, cognition, choice, call_usage,
                                               outcome, source)
                         self.pending_path.unlink(missing_ok=True)
@@ -1048,6 +1194,11 @@ def main():
     run.add_argument("--no-capture", action="store_true")
     restore = commands.add_parser("restore")
     restore.add_argument("--snapshot", required=True)
+    phase = commands.add_parser("mark-phase")
+    phase.add_argument("--name", required=True)
+    phase.add_argument("--start-seq", type=int)
+    phase.add_argument("--note")
+    commands.add_parser("stats")
     for command in ("pause", "resume", "stop", "status", "report"):
         commands.add_parser(command)
     args = parser.parse_args()
@@ -1070,6 +1221,14 @@ def main():
             send("baseline", summary=read_json(experiment.baseline_digest_path))
             observation = send("observe")
         experiment.report(state, cognition, observation, state["decision_seq"])
+    elif args.command == "mark-phase":
+        print(json.dumps(experiment.mark_phase(
+            args.name, start_seq=args.start_seq,
+            **({"note": args.note} if args.note else {})), ensure_ascii=False))
+        return
+    elif args.command == "stats":
+        print(json.dumps(experiment.stats(), ensure_ascii=False, indent=2))
+        return
     else:
         if args.qoder and args.host is None:
             parser.error("Qoder 模式必须提供 --host")
