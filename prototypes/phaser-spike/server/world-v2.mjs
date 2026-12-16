@@ -386,13 +386,17 @@ export function capacity(s) {
   ]
 }
 function edit(s, m, a) {
+  // A host-issued creative grant lifts material, tier and batch limits only.
+  const creative = s.grant.creative === true
   check(
     typeof a.kind === 'string' && (a.kind === '移动' || a.from === undefined),
   )
   if (a.kind === '移动') point(a.from)
   check(
-    Array.isArray(a.cells) && a.cells.length >= 1 && a.cells.length <= 16,
-    '每笔限 1–16 格',
+    Array.isArray(a.cells) &&
+      a.cells.length >= 1 &&
+      (creative || a.cells.length <= 16),
+    creative ? '请选择地块' : '每笔限 1–16 格',
   )
   check(Number.isInteger(a.r) && a.r >= 0 && a.r < 4)
   const before = {
@@ -416,7 +420,7 @@ function edit(s, m, a) {
       )
       authorize(s, 'edit', k)
       const d = defs[k]
-      check(s.tier >= d.tier, '需要 T' + d.tier + ' 授权')
+      if (!creative) check(s.tier >= d.tier, '需要 T' + d.tier + ' 授权')
       check(
         inside(m, p) &&
           !m.walls[p] &&
@@ -448,8 +452,9 @@ function edit(s, m, a) {
           delete s.maps[old.room]
           delete m.ports[near(p)[old.r]]
         }
-        for (const [key, n] of Object.entries(d.recipe))
-          s.bag[key] += Math.floor(n * 0.7)
+        if (!creative)
+          for (const [key, n] of Object.entries(d.recipe))
+            s.bag[key] += Math.floor(n * 0.7)
         delete m.items[p]
       } else {
         check(!old, '已有物件')
@@ -462,10 +467,11 @@ function edit(s, m, a) {
           m.items[p] = { ...m.items[a.from], p, r: a.r }
           delete m.items[a.from]
         } else {
-          for (const [key, n] of Object.entries(d.recipe)) {
-            check(s.bag[key] >= n, key + ' 不足')
-            s.bag[key] -= n
-          }
+          if (!creative)
+            for (const [key, n] of Object.entries(d.recipe)) {
+              check(s.bag[key] >= n, key + ' 不足')
+              s.bag[key] -= n
+            }
           const o = put(s, m, k, p, a.r)
           if (d.building) {
             const door = near(p)[o.r]
@@ -484,7 +490,8 @@ function edit(s, m, a) {
   }
   const [u, max, w, total] = capacity(s)
   check(
-    (u <= max && w <= total && w <= s.grant.limit) ||
+    creative ||
+      (u <= max && w <= total && w <= s.grant.limit) ||
       a.kind === '拆除' ||
       a.kind === '移动',
     '容量不足 · 请拆除或升级',
@@ -646,9 +653,12 @@ export function tick(s) {
   s.time += 3
   if (s.maps.town.village) stepVillage(s.maps.town.village)
   const caps = capacity(s)
-  let remaining = Math.min(caps[3], s.grant.limit) - caps[2]
+  let remaining =
+    s.grant.creative === true
+      ? Infinity
+      : Math.min(caps[3], s.grant.limit) - caps[2]
   for (const m of vals(s.maps)) {
-    let space = caps[1] - used(m)
+    let space = s.grant.creative === true ? Infinity : caps[1] - used(m)
     for (const p in m.wet) if ((m.wet[p] -= 3) <= 0) delete m.wet[p]
     for (const o of vals(m.items)) {
       const d = defs[o.k]
@@ -737,7 +747,8 @@ export function apply(current, a) {
     s.tier = u.tier
     s.undo = null
     check(
-      free(m, s.p) && capacity(s)[2] <= s.grant.limit,
+      free(m, s.p) &&
+        (s.grant.creative === true || capacity(s)[2] <= s.grant.limit),
       '请检查原占地和授权额度',
     )
     walk(
