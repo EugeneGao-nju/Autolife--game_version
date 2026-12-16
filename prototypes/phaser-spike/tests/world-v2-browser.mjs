@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
 import assert from 'node:assert/strict'
+import { artNames } from '../client/world-v2/art.js'
 const terrain = process.env.TERRAIN_ONLY === '1'
 const settlement = process.env.SETTLEMENT_ONLY === '1'
 const port = settlement
@@ -102,6 +103,7 @@ async function navigation() {
     if (!label.includes('开门')) break
     const open = n % 2 ? await press('e') : await click()
     assert.equal(open.message, '开门')
+    if (!n) await snap('door-open')
     assert.equal(open.bag.水, 3)
     assert.match(await primary.innerText(), /继续寻路/)
     if (n % 2) await click()
@@ -149,6 +151,17 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(url)
   await page.waitForSelector('#location')
+  assert.ok(await page.locator('#art-error').isHidden())
+  const loaded = await page.evaluate(() =>
+    performance
+      .getEntriesByType('resource')
+      .map((e) => new URL(e.name).pathname)
+      .filter((p) => p.startsWith('/gpt/')),
+  )
+  assert.deepEqual(
+    new Set(loaded),
+    new Set(artNames.map((id) => '/gpt/' + id + '.png')),
+  )
   if (settlement) {
     const click = () => doAct(() => page.locator('#primary').click())
     await snap('world')
@@ -210,10 +223,12 @@ try {
     const built = await plot('仓库', 0, -1)
     const room = built.m.items['73,48'].room
     assert.equal((await click()).map, room)
+    await snap('warehouse')
     assert.equal((await plot('拆除', -1, -3)).m.items['7,12'], undefined)
     assert.equal((await plot('隔墙', 1, -3)).m.items['9,12'].k, '隔墙')
     assert.equal((await click()).map, 'town')
     await go('牧场')
+    await snap('pasture')
     const farmerX = (await state()).m.village.residents[0].p[0]
     await page.waitForFunction(
       async (x) => {
@@ -293,6 +308,13 @@ try {
   } else if (process.env.NAV_ONLY) {
     await navigation()
     assert.deepEqual(errors, [])
+    const broken = await browser.newPage()
+    await broken.route('**/gpt/door-x-open.png', (r) => r.abort())
+    await broken.goto(url)
+    await broken.waitForSelector('#art-error', { timeout: 5000 })
+    assert.match(await broken.locator('#art-error').innerText(), /door-x-open/)
+    await broken.close()
+    console.log('PASS missing door asset alert')
   } else {
     await press('e')
     await snap('hall')

@@ -1,33 +1,31 @@
-import { drawTree } from './trees.js'
-import { artNames } from './art.js'
-const sprites = {}
+import { artNames, props, inventoryArt } from './art.js'
+const art = new Map()
+function reportArtError(name) {
+  const alert = document.getElementById('art-error')
+  alert.hidden = false
+  alert.textContent = '贴图缺失或无法解码 · ' + name + ' · 请刷新或检查资源目录'
+}
+const failed = []
 await Promise.all(
-  ['bookshelf', 'desk', 'lamp-off', 'lamp-on'].map(async (name) => {
+  artNames.map(async (name) => {
     const img = new Image()
-    img.src = '/' + name + '.png'
-    await img.decode()
-    sprites[name] = img
+    img.src = '/gpt/' + name + '.png'
+    try {
+      await img.decode()
+      art.set(name, img)
+    } catch {
+      failed.push(name)
+    }
   }),
 )
-// These PNGs are optional. A missing cut must not block controls or save loading.
-const art = new Map()
-Promise.allSettled(artNames.map(async (name) => {
-  const img = new Image()
-  img.src = '/gpt/' + name + '.png'
-  await img.decode()
-  art.set(name, img)
-})).then(() => {
-  icons.clear()
-  if (world) {
-    render()
-    paint()
-  }
-})
+if (failed.length) {
+  reportArtError(failed.join('、'))
+  throw Error('Failed to load V2 art: ' + failed.join(', '))
+}
 const $ = (id) => document.getElementById(id),
   canvas = document.querySelector('canvas')
 let ctx = canvas.getContext('2d')
-const tools = ['斧', '火把', '水桶', '放木'],
-  colors = ['#f05869', '#fa96ca', '#fff5d9', '#bf98ff', '#709fff', '#ffbb48']
+const tools = ['斧', '火把', '水桶', '放木']
 let world,
   catalog,
   kind = '',
@@ -230,6 +228,7 @@ function clear() {
   token++
 }
 // Keep the interrupted walk in this tab only. Every step goes back through go/e.
+let facing = 'sw'
 let journey
 function primary() {
   if (kind || !world) return
@@ -302,6 +301,19 @@ async function act(op, data = {}) {
   try {
     const next = await post('/act', { rev: world.rev, op, ...data })
     const changedMap = next.map !== world.map
+    if (!changedMap && !next.error && op === 'go') {
+      const x = next.p[0] - world.p[0],
+        y = next.p[1] - world.p[1]
+      if (x || y)
+        facing =
+          Math.abs(x) > Math.abs(y)
+            ? x > 0
+              ? 'se'
+              : 'nw'
+            : y > 0
+              ? 'sw'
+              : 'ne'
+    }
     world = next
     if (next.error || changedMap) journey = undefined
     else if (op === 'go')
@@ -367,10 +379,7 @@ function render() {
     const slot = document.createElement('div'),
       qty = document.createElement('b')
     qty.textContent = count
-    const symbol = document.createElement('i')
-    symbol.setAttribute('aria-hidden', 'true')
-    symbol.textContent =
-      { 木: '♧', 石: '◆', 水: '◊', 板: '▤', 纤维: '≋', 麦子: '♨' }[name] || '✿'
+    const symbol = iconImage(name)
     slot.append(symbol, name, qty)
     $('bag').append(slot)
   }
@@ -436,6 +445,9 @@ function render() {
       () => act('tool', { tool: t }),
       tool === t ? 'chosen' : '',
     ),
+  )
+  Array.from($('tools').children).forEach((b, i) =>
+    b.prepend(iconImage(tools[i])),
   )
   for (const k of [...Object.keys(catalog), '移动', '拆除']) {
     const d = catalog[k]
@@ -588,12 +600,6 @@ function poly(fill, ...pts) {
 function tile(fill) {
   poly(fill, [0, -16], [32, 0], [0, 16], [-32, 0])
 }
-function block(h, top, left, right, w = 32) {
-  const a = w / 2
-  poly(left, [-w, 0], [0, a], [0, a - h], [-w, -h])
-  poly(right, [0, a], [w, 0], [w, -h], [0, a - h])
-  poly(top, [-w, -h], [0, -a - h], [w, -h], [0, a - h])
-}
 function label(t, y) {
   ctx.font = 'bold 13px sans-serif'
   ctx.textAlign = 'center'
@@ -612,140 +618,153 @@ function glow() {
 }
 // Pixel sizes in the existing 64×32 grid. Anchor at the foot of the sprite,
 // not its visual centre. The host retains all hit-testing and collision rules.
-const props = {
-  集市摊位: ['market', 66, 56, 12, '集市'],
-  隔墙: ['partition', 53, 49, 12],
-  仓库: ['warehouse', 75, 72, 15, '仓库'],
-  住宅: ['cottage', 70, 64, 14, '住宅'],
-  木桥: ['bridge-straight', 86, 53, 23],
-  围栏: ['wood-fence', 55, 36, 12],
-  小树: ['oak-small', 54, 67, 8],
-  大树: ['oak-large', 93, 94, 10],
-  树桩: ['stump', 37, 24, 8],
-  木堆: ['wood', 41, 31, 9],
-  石堆: ['stone', 45, 33, 9, '石堆'],
-  玫瑰: ['rose', 45, 34, 10],
+function iconImage(name) {
+  const id =
+    name === '水桶' && !world.bag.水 ? 'bucket-empty' : inventoryArt[name]
+  const img = sprite('icon-' + id).cloneNode()
+  img.alt = ''
+  return img
+}
+function sprite(name) {
+  const image = art.get(name)
+  if (!image) {
+    reportArtError(name)
+    throw Error('Unmapped sprite ' + name)
+  }
+  return image
 }
 function stamp(name, w, h, bottom, mirror = false) {
-  const image = art.get(name)
-  if (!image) return false
   ctx.save()
   if (mirror) ctx.scale(-1, 1)
-  ctx.drawImage(image, -Math.round(w / 2), bottom - h, w, h)
+  ctx.drawImage(sprite(name), -w / 2, bottom - h, w, h)
   ctx.restore()
-  return true
 }
-function drawProp(o, d) {
-  const spec = props[o.k]
-  if (!spec || (d?.grow && o.age < d.grow)) return false
-  const [name, w, h, bottom, caption] = spec
-  // The river runs along Y. A bridge crosses along X, independent of tool rotation.
-  const mirror = o.k === '木桥' || (o.r % 2 && ['围栏', '隔墙'].includes(o.k))
-  if (!stamp(name, w, h, bottom, mirror)) return false
-  if (o.drop) label('木 ×' + o.drop, bottom - h - 6)
-  else if (caption) label(caption, bottom - h - 6)
-  return true
+// Project the full square GPT texture onto the two screen-space tile axes.
+// The one-pixel overlap avoids alpha seams when the viewport is odd-sized.
+function surface(name) {
+  ctx.save()
+  ctx.transform(1, 0.5, -1, 0.5, 0, 0)
+  ctx.drawImage(sprite(name), -16.5, -16.5, 33, 33)
+  ctx.restore()
+}
+function masonry(m, [x, y], door) {
+  const connected = (i, j) => m.walls[[i, j]] || m.items[[i, j]]?.k === '门'
+  const left = connected(x - 1, y),
+    right = connected(x + 1, y)
+  const up = connected(x, y - 1),
+    down = connected(x, y + 1)
+  const axis = left || right ? 'x' : 'y'
+  if (door) {
+    const h = axis === 'x' && door.open ? 68 : 64
+    stamp(
+      'door-' + axis + (door.open ? '-open' : '-closed'),
+      46,
+      h,
+      12 + h - 64,
+    )
+  } else if ((left || right) && (up || down)) {
+    stamp(left && right && up && down ? 'wall-cross' : 'wall-tee', 50, 59, 12)
+  } else {
+    const cap = !((left && right) || (up && down))
+    stamp('wall-' + axis + (cap ? '-cap' : ''), 39, cap ? 55 : 51, 11)
+  }
 }
 function item(o) {
   const k = o.k,
     d = catalog[k]
+  if (k === '石路') return surface('paving')
   if (o.lit || o.fire) glow()
-  if (drawProp(o, d)) {
-    if (o.fire) label('🔥 ' + o.fire, -55)
-    return
+  let spec = props[k]
+  if (d?.grow && o.age < d.grow) {
+    const early = o.age < d.grow / 2
+    const name =
+      k === '灌木'
+        ? early
+          ? 'bush-young'
+          : 'bush-half'
+        : early
+          ? 'sprout'
+          : 'buds'
+    spec = [name, early ? 17 : 25, early ? 17 : 26, 5]
   }
-  if (k === '集市摊位') {
-    block(18, '#bd9259', '#8d5939', '#543e32', 25)
-    poly('#974739', [-29, -36], [0, -52], [29, -36], [0, -20])
-    label('集市', -60)
-  } else if (k === '隔墙') {
-    block(32, '#a6a293', '#68645f', '#45423e', 26)
-  } else if (k === '木桥') {
-    for (let i = -2; i <= 2; i++) {
-      const x = 11 * i,
-        y = x / 2
-      poly(
-        i % 2 ? '#b18351' : '#c99b65',
-        [x - 20, y + 5],
-        [x + 10, y - 10],
-        [x + 20, y - 5],
-        [x - 10, y + 10],
-      )
-    }
-    for (const x of [-28, 0, 28]) {
-      ctx.fillStyle = '#624027'
-      ctx.fillRect(x - 2, -11, 4, 11)
-    }
-  } else if (k === '书架' || k === '桌' || k === '灯') {
-    ctx.save()
-    if (o.r % 2) ctx.scale(-1, 1)
-    if (k === '灯')
-      ctx.drawImage(sprites[o.lit ? 'lamp-on' : 'lamp-off'], -13, -37)
-    else if (k === '书架') ctx.drawImage(sprites.bookshelf, -32, -73)
-    else ctx.drawImage(sprites.desk, -36, -48)
-    ctx.restore()
-  } else if (d?.tree) drawTree(ctx, 0, 0, k === '小树' ? 'small' : 'large')
-  else if (d?.building || ['庄园', '遗迹', '马厩'].includes(k)) {
-    block(54, '#715f50', '#947757', '#554434')
-    poly('#743f36', [-32, -54], [0, -100], [32, -54], [0, -38])
-    poly('#4a2d32', [0, -100], [32, -54], [0, -38])
-    ctx.fillStyle = '#ffd184'
-    ctx.fillRect(-17, -32, 7, 12)
-    ctx.fillRect(10, -32, 7, 12)
-    label(k, -103)
-  } else if (d?.grow) {
-    const n = Object.keys(catalog).indexOf(k) - 2
-    ctx.fillStyle = '#80ab61'
-    ctx.fillRect(-2, -15, 4, 17)
-    if (o.age >= d.grow)
-      for (let i = 0; i < 6; i++) {
-        ctx.beginPath()
-        ctx.arc(Math.sin(i * 1.047) * 6, -17 + Math.cos(i * 1.047) * 6, 5, 0, 7)
-        ctx.fillStyle = colors[n] || '#789944'
-        ctx.fill()
-      }
-    else label(o.age >= d.grow / 2 ? '芽' : '•', -12)
-  } else if (['石路', '地毯', '焦痕'].includes(k))
-    tile(k === '石路' ? '#787873' : k === '地毯' ? '#873c3a' : '#262121')
-  else if (k === '井') {
-    block(14, '#aaa696', '#77726b', '#535358', 25)
-    ctx.translate(0, -14)
-    block(0, '#324e59', '', '', 17)
-    ctx.translate(0, 14)
-    ctx.fillStyle = '#57402e'
-    ctx.fillRect(-18, -48, 4, 42)
-    ctx.fillRect(14, -48, 4, 42)
-    poly('#8e4d37', [-26, -40], [0, -60], [26, -40], [0, -28])
-    label(k, -68)
-  } else if (k === '储物箱') {
-    block(20, '#ac794c', '#81512e', '#573c2e', 23)
-    ctx.fillStyle = '#ecbc69'
-    ctx.fillRect(-4, -8, 7, 9)
-  } else if (k === '围栏') {
-    ctx.save()
-    if (o.r % 2) ctx.scale(-1, 1)
-    for (const x of [-20, 0, 20]) {
-      ctx.fillStyle = '#966b41'
-      ctx.fillRect(x - 3, x / 2 - 31, 6, 30)
-    }
-    poly('#b99160', [-24, -32], [24, -8], [24, -3], [-24, -27])
-    ctx.restore()
-  } else if (k === '门') {
-    block(o.open ? 3 : 37, '#bc9866', '#75482f', '#533427')
-    label(o.open ? '开启' : '门', o.open ? -8 : -42)
-  } else {
-    const h = k === '书架' ? 45 : k === '树桩' ? 8 : 21
-    block(h, '#aa865f', '#795840', '#49382e', 22)
-    label(o.drop ? '木 ×' + o.drop : k, -h - 13)
-  }
-  if (o.fire) label('🔥 ' + o.fire, -55)
+  if (k === '灯' && o.lit) spec = ['lamp-on', 25, 53, 7]
+  if (k === '储物箱' && o.stock) spec = ['chest-wood', 42, 40, 10]
+  if (k === '篝火' && o.fire) spec = ['campfire-on', 46, 46, 10]
+  if (!spec) return reportArtError(k)
+  const [name, w, h, bottom, caption] = spec
+  const mirror =
+    k === '木桥' ||
+    (o.r % 2 && ['围栏', '隔墙', '椅', '桌', '书架', '工作台'].includes(k))
+  stamp(name, w, h, bottom, mirror)
+  if (o.drop) label('木 ×' + o.drop, bottom - h - 6)
+  else if (caption) label(caption, bottom - h - 6)
+  if (o.fire && k !== '篝火') stamp('flame-' + o.fire, 32, 44, 3)
 }
-const terrainColors = {
-  河流: '#286983',
-  湖泊: '#225871',
-  山岩: '#555658',
-  沙地: '#b59a6d',
-  泥土: '#795941',
+function ground(m, q, i, plot) {
+  const land = m.terrain?.[q]
+  const water = land === '河流' || land === '湖泊'
+  const type = plot
+    ? plot.kind === '麦田'
+      ? 'field'
+      : 'grass-2'
+    : m.wet[q]
+      ? 'wet'
+      : m.items[q]?.k === '石路'
+        ? 'paving'
+        : land === '沙地'
+          ? 'sand'
+          : land === '山岩'
+            ? 'rock-base'
+            : land === '泥土' || water
+              ? 'soil'
+              : m.inside
+                ? world.map === 'vault'
+                  ? 'slate'
+                  : 'floor-oak-' + (i + 1)
+                : world.map === 'wood'
+                  ? 'forest-floor'
+                  : world.map === 'ruin'
+                    ? 'slate'
+                    : 'grass-' + (i + 1)
+  surface(type)
+  if (water || land === '沙地') {
+    ctx.save()
+    tile('transparent')
+    ctx.clip()
+    const east = m.terrain[[q[0] + 1, q[1]]] === '河流'
+    const texture = water
+      ? land === '河流'
+        ? 'water-flow'
+        : 'water-calm'
+      : east
+        ? 'bank-straight'
+        : 'shallows'
+    stamp(
+      texture,
+      water ? 82 : 68,
+      water ? 42 : 36,
+      water ? 21 : 18,
+      !east && !water,
+    )
+    ctx.restore()
+  }
+  if ($('grid').checked) {
+    tile('transparent')
+    ctx.strokeStyle = '#0c14152a'
+    ctx.lineWidth = 1
+    ctx.stroke()
+  }
+  if (plot) {
+    if (plot.kind === '麦田') {
+      const stage =
+        plot.growth >= plot.mature
+          ? 'wheat'
+          : plot.growth
+            ? 'wheat-young'
+            : 'stubble'
+      stamp(stage, stage === 'wheat-young' ? 30 : 56, 24 + plot.growth * 4, 12)
+    } else stamp('pasture-' + plot.growth, 47, 14 + plot.growth * 9, 10)
+  }
 }
 function paint() {
   if (!world) return
@@ -853,55 +872,9 @@ function paint() {
         Y = H / 2 + sum * 16
       ctx.setTransform(1, 0, 0, 1, X, Y)
       const i = Math.abs(x * 17 + y * 31 + x * y) % 4
-      const land = m.terrain?.[q]
-      const water = land === '河流' || land === '湖泊'
-      tile(
-        terrainColors[land] ||
-          (m.wet[q]
-            ? '#34616b'
-            : m.inside
-              ? ['#614f42', '#685645', '#625144', '#695849'][i]
-              : ['#474d3b', '#4d5340', '#444b39', '#505440'][i]),
-      )
-      // Clip to the current diamond so water never bleeds onto a walkable cell.
-      const texture = land === '河流' ? 'water-flow'
-        : land === '湖泊' ? 'water-calm'
-          : land === '沙地' ? (m.terrain[[x + 1, y]] === '河流' ? 'bank-straight' : 'shallows')
-            : land === '泥土' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(
-              ([ox, oy]) => m.terrain[[x + ox, y + oy]] === '湖泊',
-            ) ? 'bank-straight' : null
-      if (art.has(texture)) {
-        ctx.save()
-        ctx.clip()
-        stamp(texture, 68, 36, 18, texture === 'shallows')
-        ctx.restore()
-      } else if (water) {
-        const offset = (i - 2) * 4
-        poly(
-          '#80bdc6',
-          [offset - 8, 2],
-          [offset + 4, -4],
-          [offset + 8, -4],
-          [offset - 4, 2],
-        )
-      }
-      if (!land && !m.inside && i % 2) {
-        poly('#89926b55', [-7, 5], [-11, -2], [-6, 3], [-3, -4], [-4, 4])
-      }
-      ctx.strokeStyle = '#0c14152a'
-      ctx.lineWidth = 1
-      if ($('grid').checked) ctx.stroke()
-      const plot = village?.plots[q]
-      if (plot) {
-        tile(plot.kind === '麦田' ? '#795839' : '#54713b')
-        const ripe = plot.growth >= plot.mature
-        if (plot.kind !== '麦田' || !stamp(ripe ? 'wheat' : 'stubble', 59, ripe ? 43 : 30, 14)) {
-          ctx.fillStyle = plot.kind === '麦田' ? '#e9bc62' : '#add469'
-          for (let i = -2; i <= 2; i++)
-            ctx.fillRect(i * 7, 3 - Math.abs(i), 3, -3 * plot.growth)
-        }
-      }
-      if (m.ports[q]) tile('#aa8648')
+      ground(m, q, i, village?.plots[q])
+      if (!kind && (eq(hover, q) || eq(selected, q))) tile('#ffe3ac66')
+      if (m.ports[q]) tile('#e3bc6044')
       visible.push({ X, Y, q, dx, dy })
     }
   if (night) {
@@ -911,50 +884,37 @@ function paint() {
   }
   for (const { X, Y, q, dx, dy } of visible) {
     ctx.setTransform(1, 0, 0, 1, X, Y)
-    if (m.terrain?.[q] === '山岩' && !stamp('stone', 63, 45, 13)) {
-      block(18, '#898782', '#585859', '#393e45', 29)
+    if (m.terrain?.[q] === '山岩') stamp('stone', 63, 45, 13)
+    const object = m.items[q]
+    if (m.walls[q] || (object && object.k !== '石路')) {
       ctx.save()
-      ctx.translate(0, -18)
-      block(14, '#a9a6a0', '#747371', '#4e5152', 17)
-      ctx.restore()
-    }
-    if (m.walls[q])
-      block(dx + dy > 0 ? 13 : 38, '#898277', '#4e5050', '#353c40')
-    if (m.items[q]) {
-      ctx.save()
-      if (dx + dy > 0 && Math.abs(dx - dy) <= 1 && dy + dx <= 6)
-        ctx.globalAlpha = 0.62
-      item(m.items[q])
+      if (dx + dy > 0 && dx === dy && dx + dy <= 5) ctx.globalAlpha = 0.42
+      if (m.walls[q] || object.k === '门') masonry(m, q, object)
+      else item(object)
       ctx.restore()
     }
     if (village) {
       for (const actor of [...village.residents, ...village.animals]) {
         if (!eq(actor.p, q)) continue
         ctx.save()
-        if (actor.id === 'ram') {
-          block(12, '#e5ddca', '#b9af98', '#827c78', 16)
-          ctx.fillStyle = '#403630'
-          ctx.fillRect(8, -16, 10, 10)
-        } else {
-          poly('#426777', [-10, 3], [0, -31], [10, 3])
-          ctx.fillStyle = '#dfb487'
-          ctx.fillRect(-6, -37, 12, 12)
-        }
-        label(actor.name, eq(q, p) ? -76 : -43)
+        if (eq(q, p)) ctx.translate(-20, 0)
+        if (actor.id === 'ram')
+          stamp(actor.activity === '觅食' ? 'sheep-se' : 'sheep-nw', 33, 32, 7)
+        else
+          stamp(
+            actor.activity === '回家' ? 'farmer-nw' : 'farmer-se',
+            24,
+            55,
+            6,
+          )
+        label(actor.name, eq(q, p) ? -76 : -57)
         ctx.restore()
       }
     }
     if (m.ports[q] && !eq(q, p)) label('◇ ' + m.ports[q].name, -16)
     if (eq(q, p)) {
       tile('#f6dba354')
-      poly('#812e38', [-14, 2], [0, -37], [14, 2], [0, 8])
-      poly('#ddaf74', [0, -32], [4, -5], [0, 4], [-4, -5])
-      block(0, '#16181b55', '#000', '#000', 12)
-      ctx.fillStyle = '#efd1a2'
-      ctx.beginPath()
-      ctx.arc(0, -35, 8, 0, 7)
-      ctx.fill()
-      poly('#20212a', [-10, -35], [-5, -46], [6, -45], [10, -34], [1, -40])
+      stamp('player-' + facing, 26, 58, 6)
       label('◆', -55)
     }
     if (kind && targets().some((t) => eq(t, q))) {
@@ -965,7 +925,7 @@ function paint() {
       }
       tile(valid ? '#6cee9baa' : '#ff675baa')
       label(kind, -20)
-    } else if (eq(hover, q) || eq(selected, q)) tile('#ffe3ac66')
+    }
   }
 }
 window.onresize = paint
