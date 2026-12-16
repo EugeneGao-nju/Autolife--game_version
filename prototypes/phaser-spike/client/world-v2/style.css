@@ -421,3 +421,5 @@ h1:after {
 #places button:hover {
   background: #433928;
 }
+#art-error {position:fixed;inset:10%;z-index:9;padding:2rem;color:#ffe7bf;background:#241919;overflow:auto}
+#bag img, #tools img {width:32px;height:32px;object-fit:contain;vertical-align:middle;margin-right:8px;image-rendering:pixelated}

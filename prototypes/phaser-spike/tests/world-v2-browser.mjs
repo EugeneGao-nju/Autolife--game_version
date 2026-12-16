@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
 import assert from 'node:assert/strict'
+import { artNames } from '../client/world-v2/art.js'
 const terrain = process.env.TERRAIN_ONLY === '1'
 const settlement = process.env.SETTLEMENT_ONLY === '1'
 const port = settlement
@@ -64,9 +65,10 @@ async function doAct(fn) {
 }
 const press = (k) => doAct(() => page.keyboard.press(k))
 const go = (t) => doAct(() => route(t))
-async function plot(k, x, y) {
+async function plot(k, x, y, turns = 0) {
   await panel('build')
   await page.locator('#parts button').filter({ hasText: k }).first().click()
+  for (let i = 0; i < turns; i++) await page.keyboard.press('r')
   const b = await page.locator('canvas').boundingBox()
   await page.mouse.click(
     b.x + b.width / 2 + (x - y) * 32,
@@ -89,6 +91,13 @@ async function navigation() {
     console.log(await page.locator('#location').innerText())
   }
   await at('暮钟庄园')
+  assert.deepEqual((await go('走廊')).p, [15, 10])
+  await snap('door-y')
+  assert.equal((await click()).message, '开门')
+  await snap('door-y-open')
+  assert.deepEqual((await click()).p, [23, 14])
+  await snap('junction')
+  assert.deepEqual((await go('起居书房')).p, [9, 9])
   await press('s')
   await press('w')
   await press('3')
@@ -102,6 +111,7 @@ async function navigation() {
     if (!label.includes('开门')) break
     const open = n % 2 ? await press('e') : await click()
     assert.equal(open.message, '开门')
+    if (!n) await snap('door-open')
     assert.equal(open.bag.水, 3)
     assert.match(await primary.innerText(), /继续寻路/)
     if (n % 2) await click()
@@ -149,6 +159,17 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(url)
   await page.waitForSelector('#location')
+  assert.ok(await page.locator('#art-error').isHidden())
+  const loaded = await page.evaluate(() =>
+    performance
+      .getEntriesByType('resource')
+      .map((e) => new URL(e.name).pathname)
+      .filter((p) => p.startsWith('/gpt/')),
+  )
+  assert.deepEqual(
+    new Set(loaded),
+    new Set(artNames.map((id) => '/gpt/' + id + '.png')),
+  )
   if (settlement) {
     const click = () => doAct(() => page.locator('#primary').click())
     await snap('world')
@@ -210,10 +231,16 @@ try {
     const built = await plot('仓库', 0, -1)
     const room = built.m.items['73,48'].room
     assert.equal((await click()).map, room)
+    await snap('warehouse')
     assert.equal((await plot('拆除', -1, -3)).m.items['7,12'], undefined)
-    assert.equal((await plot('隔墙', 1, -3)).m.items['9,12'].k, '隔墙')
+    for (const y of [-3, -4, -5]) {
+      const built = await plot('隔墙', 1, y, 1)
+      assert.equal(built.m.items[[9, 15 + y]].r, 1)
+    }
+    await snap('warehouse-y')
     assert.equal((await click()).map, 'town')
     await go('牧场')
+    await snap('pasture')
     const farmerX = (await state()).m.village.residents[0].p[0]
     await page.waitForFunction(
       async (x) => {
@@ -250,6 +277,7 @@ try {
     const again = await click()
     assert.equal(again.map, room)
     assert.equal(again.m.items['9,12'].k, '隔墙')
+    for (const y of [10, 11, 12]) assert.equal(again.m.items[[9, y]].r, 1)
     assert.equal(again.m.items['7,12'], undefined)
     await page.route('**/state', (route) => route.abort())
     await page.waitForSelector('#network')
@@ -293,6 +321,13 @@ try {
   } else if (process.env.NAV_ONLY) {
     await navigation()
     assert.deepEqual(errors, [])
+    const broken = await browser.newPage()
+    await broken.route('**/gpt/door-x-open.png', (r) => r.abort())
+    await broken.goto(url)
+    await broken.waitForSelector('#art-error', { timeout: 5000 })
+    assert.match(await broken.locator('#art-error').innerText(), /door-x-open/)
+    await broken.close()
+    console.log('PASS missing door asset alert')
   } else {
     await press('e')
     await snap('hall')
