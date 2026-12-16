@@ -846,7 +846,7 @@ class Experiment:
             except ValueError:
                 flat = raw_plan if isinstance(raw_plan, dict) else {}
             action = flat.get("action") if isinstance(flat, dict) else None
-            if action in ("create", "update", "abandon"):
+            if action in ("create", "update", "abandon") and not result.get("plan_error"):
                 bucket["plan_" + action] += 1
             if not result.get("plan_error") and action == "create":
                 if bucket["first_plan_seq"] is None:
