@@ -1,4 +1,5 @@
 import { drawTree } from './trees.js'
+import { artNames } from './art.js'
 const sprites = {}
 await Promise.all(
   ['bookshelf', 'desk', 'lamp-off', 'lamp-on'].map(async (name) => {
@@ -8,6 +9,20 @@ await Promise.all(
     sprites[name] = img
   }),
 )
+// These PNGs are optional. A missing cut must not block controls or save loading.
+const art = new Map()
+Promise.allSettled(artNames.map(async (name) => {
+  const img = new Image()
+  img.src = '/gpt/' + name + '.png'
+  await img.decode()
+  art.set(name, img)
+})).then(() => {
+  icons.clear()
+  if (world) {
+    render()
+    paint()
+  }
+})
 const $ = (id) => document.getElementById(id),
   canvas = document.querySelector('canvas')
 let ctx = canvas.getContext('2d')
@@ -595,10 +610,50 @@ function glow() {
   ctx.fillStyle = g
   ctx.fillRect(-70, -95, 140, 140)
 }
+// Pixel sizes in the existing 64×32 grid. Anchor at the foot of the sprite,
+// not its visual centre. The host retains all hit-testing and collision rules.
+const props = {
+  集市摊位: ['market', 66, 56, 12, '集市'],
+  隔墙: ['partition', 53, 49, 12],
+  仓库: ['warehouse', 75, 72, 15, '仓库'],
+  住宅: ['cottage', 70, 64, 14, '住宅'],
+  木桥: ['bridge-straight', 86, 53, 23],
+  围栏: ['wood-fence', 55, 36, 12],
+  小树: ['oak-small', 54, 67, 8],
+  大树: ['oak-large', 93, 94, 10],
+  树桩: ['stump', 37, 24, 8],
+  木堆: ['wood', 41, 31, 9],
+  石堆: ['stone', 45, 33, 9, '石堆'],
+  玫瑰: ['rose', 45, 34, 10],
+}
+function stamp(name, w, h, bottom, mirror = false) {
+  const image = art.get(name)
+  if (!image) return false
+  ctx.save()
+  if (mirror) ctx.scale(-1, 1)
+  ctx.drawImage(image, -Math.round(w / 2), bottom - h, w, h)
+  ctx.restore()
+  return true
+}
+function drawProp(o, d) {
+  const spec = props[o.k]
+  if (!spec || (d?.grow && o.age < d.grow)) return false
+  const [name, w, h, bottom, caption] = spec
+  // The river runs along Y. A bridge crosses along X, independent of tool rotation.
+  const mirror = o.k === '木桥' || (o.r % 2 && ['围栏', '隔墙'].includes(o.k))
+  if (!stamp(name, w, h, bottom, mirror)) return false
+  if (o.drop) label('木 ×' + o.drop, bottom - h - 6)
+  else if (caption) label(caption, bottom - h - 6)
+  return true
+}
 function item(o) {
   const k = o.k,
     d = catalog[k]
   if (o.lit || o.fire) glow()
+  if (drawProp(o, d)) {
+    if (o.fire) label('🔥 ' + o.fire, -55)
+    return
+  }
   if (k === '集市摊位') {
     block(18, '#bd9259', '#8d5939', '#543e32', 25)
     poly('#974739', [-29, -36], [0, -52], [29, -36], [0, -20])
@@ -808,7 +863,19 @@ function paint() {
               ? ['#614f42', '#685645', '#625144', '#695849'][i]
               : ['#474d3b', '#4d5340', '#444b39', '#505440'][i]),
       )
-      if (water) {
+      // Clip to the current diamond so water never bleeds onto a walkable cell.
+      const texture = land === '河流' ? 'water-flow'
+        : land === '湖泊' ? 'water-calm'
+          : land === '沙地' ? (m.terrain[[x + 1, y]] === '河流' ? 'bank-straight' : 'shallows')
+            : land === '泥土' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(
+              ([ox, oy]) => m.terrain[[x + ox, y + oy]] === '湖泊',
+            ) ? 'bank-straight' : null
+      if (art.has(texture)) {
+        ctx.save()
+        ctx.clip()
+        stamp(texture, 68, 36, 18, texture === 'shallows')
+        ctx.restore()
+      } else if (water) {
         const offset = (i - 2) * 4
         poly(
           '#80bdc6',
@@ -827,9 +894,12 @@ function paint() {
       const plot = village?.plots[q]
       if (plot) {
         tile(plot.kind === '麦田' ? '#795839' : '#54713b')
-        ctx.fillStyle = plot.kind === '麦田' ? '#e9bc62' : '#add469'
-        for (let i = -2; i <= 2; i++)
-          ctx.fillRect(i * 7, 3 - Math.abs(i), 3, -3 * plot.growth)
+        const ripe = plot.growth >= plot.mature
+        if (plot.kind !== '麦田' || !stamp(ripe ? 'wheat' : 'stubble', 59, ripe ? 43 : 30, 14)) {
+          ctx.fillStyle = plot.kind === '麦田' ? '#e9bc62' : '#add469'
+          for (let i = -2; i <= 2; i++)
+            ctx.fillRect(i * 7, 3 - Math.abs(i), 3, -3 * plot.growth)
+        }
       }
       if (m.ports[q]) tile('#aa8648')
       visible.push({ X, Y, q, dx, dy })
@@ -841,7 +911,7 @@ function paint() {
   }
   for (const { X, Y, q, dx, dy } of visible) {
     ctx.setTransform(1, 0, 0, 1, X, Y)
-    if (m.terrain?.[q] === '山岩') {
+    if (m.terrain?.[q] === '山岩' && !stamp('stone', 63, 45, 13)) {
       block(18, '#898782', '#585859', '#393e45', 29)
       ctx.save()
       ctx.translate(0, -18)

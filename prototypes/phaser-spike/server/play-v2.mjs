@@ -4,6 +4,9 @@ import { createServer } from 'node:http'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { initial, terrainSample, settlementSample, apply, tick, view, catalog } from './world-v2.mjs'
 
+import { artNames } from '../client/world-v2/art.js'
+
+const artFiles = new Set(artNames.map((name) => '/gpt/' + name + '.png'))
 const village = process.env.V2_SETTLEMENT
 if (village !== undefined && process.env.V2_TERRAIN !== undefined)
   throw Error('Select one isolated sample')
@@ -81,7 +84,17 @@ createServer(async (req, res) => {
         readFileSync(new URL('assets/scene-preview/furniture' + req.url, root)),
       )
     }
+    if (artFiles.has(req.url)) {
+      try {
+        const png = readFileSync(new URL('assets/world-v2' + req.url, root))
+        res.writeHead(200, { 'Content-Type': 'image/png' })
+        return res.end(png)
+      } catch {
+        return send({}, 404)
+      }
+    }
     const file = {
+      '/art.js': 'art.js',
       '/': 'index.html',
       '/game.js': 'game.js',
       '/style.css': 'style.css',
