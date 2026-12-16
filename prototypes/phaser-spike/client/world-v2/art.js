@@ -122,7 +122,7 @@ artNames.push(
 )
 export const props = {
   集市摊位: ['market', 66, 56, 12, '集市'],
-  隔墙: ['partition', 53, 49, 12],
+  隔墙: ['partition', 49, 63, 13],
   仓库: ['warehouse', 75, 72, 15, '仓库'],
   住宅: ['cottage', 70, 64, 14, '住宅'],
   木桥: ['bridge-straight', 86, 53, 23],
@@ -174,4 +174,22 @@ export const inventoryArt = {
   火把: 'torch',
   水桶: 'bucket-full',
   放木: 'wood',
+}
+
+// Grid order is -X, -Y, +X, +Y. Back arms precede foreground arms.
+// Each arm samples the matching half of a generated straight wall.
+export function wallParts(m, x, y) {
+  const connected = (i, j) => m.walls[[i, j]] || m.items[[i, j]]?.k === '门'
+  const links = [
+    connected(x - 1, y),
+    connected(x, y - 1),
+    connected(x + 1, y),
+    connected(x, y + 1),
+  ]
+  const arms = ['-x', '-y', '+x', '+y'].filter((_, i) => links[i])
+  const axis = links[0] || links[2] ? 'x' : 'y'
+  if (arms.length === 4) return { axis, whole: 'wall-cross' }
+  if (arms.length === 2 && arms[0][1] === arms[1][1])
+    return { axis, whole: 'wall-' + axis }
+  return { axis, arms }
 }

@@ -1,4 +1,4 @@
-import { artNames, props, inventoryArt } from './art.js'
+import { artNames, props, inventoryArt, wallParts } from './art.js'
 const art = new Map()
 function reportArtError(name) {
   const alert = document.getElementById('art-error')
@@ -648,12 +648,7 @@ function surface(name) {
   ctx.restore()
 }
 function masonry(m, [x, y], door) {
-  const connected = (i, j) => m.walls[[i, j]] || m.items[[i, j]]?.k === '门'
-  const left = connected(x - 1, y),
-    right = connected(x + 1, y)
-  const up = connected(x, y - 1),
-    down = connected(x, y + 1)
-  const axis = left || right ? 'x' : 'y'
+  const { axis, whole, arms } = wallParts(m, x, y)
   if (door) {
     const h = axis === 'x' && door.open ? 68 : 64
     stamp(
@@ -662,11 +657,35 @@ function masonry(m, [x, y], door) {
       h,
       12 + h - 64,
     )
-  } else if ((left || right) && (up || down)) {
-    stamp(left && right && up && down ? 'wall-cross' : 'wall-tee', 50, 59, 12)
+  } else if (whole) {
+    if (whole === 'wall-cross') stamp(whole, 50, 59, 12)
+    else stamp(whole, 39, 51, 11)
   } else {
-    const cap = !((left && right) || (up && down))
-    stamp('wall-' + axis + (cap ? '-cap' : ''), 39, cap ? 55 : 51, 11)
+    for (const arm of arms) {
+      const img = sprite('wall-' + arm[1])
+      const east = arm === '+x' || arm === '-y'
+      const half = img.width / 2
+      ctx.drawImage(
+        img,
+        east ? half : 0,
+        0,
+        half,
+        img.height,
+        east ? 0 : -19.5,
+        -40,
+        19.5,
+        51,
+      )
+    }
+    // A single exposed end gets a post toward its missing neighbour.
+    ctx.save()
+    if (arms.length === 1) {
+      const [sign, dir] = arms[0]
+      const step = sign === '+' ? -1 : 1
+      ctx.translate((dir === 'x' ? 1 : -1) * step * 3, step * 1.5)
+    }
+    stamp('pillar', 14, 46, 6)
+    ctx.restore()
   }
 }
 function item(o) {
@@ -693,8 +712,11 @@ function item(o) {
   if (!spec) return reportArtError(k)
   const [name, w, h, bottom, caption] = spec
   const mirror =
+    // The two GPT board posts are 114 × 45 source pixels apart.
+    // At 49 × 63 they land one projected grid step (32,16) apart.
+    (k === '隔墙' && !(o.r % 2)) ||
     k === '木桥' ||
-    (o.r % 2 && ['围栏', '隔墙', '椅', '桌', '书架', '工作台'].includes(k))
+    (o.r % 2 && ['围栏', '椅', '桌', '书架', '工作台'].includes(k))
   stamp(name, w, h, bottom, mirror)
   if (o.drop) label('木 ×' + o.drop, bottom - h - 6)
   else if (caption) label(caption, bottom - h - 6)

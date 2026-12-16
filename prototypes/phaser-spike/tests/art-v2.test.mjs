@@ -8,7 +8,12 @@ import {
   terrainSample,
   settlementSample,
 } from '../server/world-v2.mjs'
-import { artNames, props, inventoryArt } from '../client/world-v2/art.js'
+import {
+  artNames,
+  props,
+  inventoryArt,
+  wallParts,
+} from '../client/world-v2/art.js'
 const root = new URL('../assets/world-v2/', import.meta.url)
 const read = (path) => readFileSync(new URL(path, root))
 const check = (id) => assert.ok(artNames.includes(id), String(id))
@@ -59,4 +64,40 @@ test('V2: build catalog, map items, inventory and state variants', () => {
     ' ',
   ))
     check(id)
+})
+
+test('fixed masonry keeps only occupied arms for all 16 neighbour masks', () => {
+  check('pillar')
+  const neighbours = [
+    [-1, 0],
+    [0, -1],
+    [1, 0],
+    [0, 1],
+  ]
+  for (let mask = 0; mask < 16; mask++) {
+    const m = { walls: {}, items: {} }
+    neighbours.forEach((p, i) => {
+      if (mask & (1 << i)) m.walls[p] = 1
+    })
+    const parts = wallParts(m, 0, 0)
+    const whole = { 5: 'wall-x', 10: 'wall-y', 15: 'wall-cross' }[mask]
+    if (whole) assert.equal(parts.whole, whole)
+    else
+      assert.deepEqual(
+        parts.arms,
+        ['-x', '-y', '+x', '+y'].filter((_, i) => mask & (1 << i)),
+      )
+  }
+})
+test('manor: axis through doors, opposite ends, crossing and T with no +Y arm', () => {
+  const m = initial().maps.hall
+  assert.equal(wallParts(m, 9, 17).axis, 'x')
+  assert.equal(wallParts(m, 16, 10).axis, 'y')
+  assert.equal(wallParts(m, 16, 9).whole, 'wall-y')
+  assert.equal(wallParts(m, 8, 17).whole, 'wall-x')
+  assert.deepEqual(wallParts(m, 0, 17).arms, ['+x'])
+  assert.deepEqual(wallParts(m, 47, 17).arms, ['-x'])
+  assert.deepEqual(wallParts(m, 16, 0).arms, ['+y'])
+  assert.equal(wallParts(m, 16, 17).whole, 'wall-cross')
+  assert.deepEqual(wallParts(m, 16, 32).arms, ['-x', '-y', '+x'])
 })

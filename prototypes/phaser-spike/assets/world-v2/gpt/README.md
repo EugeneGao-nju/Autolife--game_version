@@ -37,7 +37,7 @@ standalone grass sandbox are outside the tested path.
 
 | Source | Rendering and verification |
 | --- | --- |
-| A04 + A11 | Fixed walls, end caps, crossings, T joins, both axes of framed open/closed doors. Screenshot checks the X door. Corner tiles and pillar reserved. |
+| A04 + A11 | Fixed walls, end caps, crossings, T joins, both axes of framed open/closed doors. Screenshots check both axes. Corners, T joins and ends use directional halves of A04 walls and the A11 pillar. Prefabricated corner, T and cap images remain reserved. |
 | A05 + A01 | Projected oak, grass, slate, paving, soil, wet ground, sand, rock base, field and forest. Water and banks clipped to tiles. River and bridge exercised. |
 | A06 | Four player directions. Farmer and sheep use two activity poses each. Remaining poses reserved. |
 | A07 | Chair, desk, shelf, carpet, lamp, chest, well, workbench, firepit, ash and flames. Lit, stocked and burning states use separate images. Third flame reserved. |
@@ -50,8 +50,24 @@ standalone grass sandbox are outside the tested path.
 These are center crops of 1280×800 Chromium captures, in reading order.
 [Inventory](../inventory.png) shows the full interface. Loading all 114 PNGs
 and checking the catalog does not establish visual quality in every pose,
-rotation, lighting condition or occlusion. Individual Y doors, every joint
-and every possible furniture arrangement still need visual review.
+rotation, lighting condition or occlusion. The browser navigation test follows 走廊 from (9,9), opens the Y door
+at (16,10) from (15,10), continues to (23,14), then returns to 起居书房
+before testing the X door.
+
+![Y door, rotated partitions, junctions and ends](../walls.png)
+
+Additional Chromium crops, left to right by row:
+
+1. Closed and open Y door in the manor.
+2. Warehouse default X run (5–7,12) and edited room after removing (7,12)
+   and rotating three new segments with R at (9,10–12). Reload checks r=1.
+3. Manor T at (16,32), missing +Y, and cross at (16,17).
+4. Opposite X ends of the warehouse wall at y=7.
+
+The 16-mask unit test includes synthetic corners, isolated posts and other
+T orientations. Those cases are not claimed as visited in live maps.
+Rotatable partitions use their stored axis, independently of fixed masonry.
+Every possible furniture arrangement and occlusion still needs visual review.
 A decode failure displays the asset ID and stops startup. No geometric
 substitute is drawn. UI highlights, text, light and grid remain procedural.
 
