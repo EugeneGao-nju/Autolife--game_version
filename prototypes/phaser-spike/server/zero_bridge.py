@@ -34,6 +34,13 @@ MAX_RESERVED = 400
 MAX_HISTORY = 20
 REGION_RADIUS = 12
 BARRIER = {"河流", "湖泊", "山岩"}
+# Both the shared-world bridge and the autonomous host write history rows, and
+# both are the agent's own actions rather than the player's.
+ZERO_SOURCES = {"zero-bridge", "zero-channel"}
+
+
+def is_zero_row(row):
+    return row.get("source") in ZERO_SOURCES
 
 PROTOCOL_PROMPT = (
     "你是 0。你没有身体、角色或玩家化身，只能通过宿主提交的世界编辑指令影响世界。\n"
@@ -282,8 +289,8 @@ def build_observation(state, last, history_rows):
         added, removed, changed = [], [], []
     else:
         added, removed, changed = diff_items(before, items)
-    player_commands = [row for row in history_rows if row.get("source") != "zero-bridge"]
-    zero_commands = [row for row in history_rows if row.get("source") == "zero-bridge"]
+    player_commands = [row for row in history_rows if not is_zero_row(row)]
+    zero_commands = [row for row in history_rows if is_zero_row(row)]
     observation = {
         "protocol": {"prompt": PROTOCOL_PROMPT},
         "rev": state["rev"],
@@ -504,6 +511,76 @@ def run_once(server, directory, host=None, dry_run=False, authorize=False, expec
     return report
 
 
+def bridge_running(directory):
+    """True when another bridge currently holds the experiment lock."""
+    lock = BridgeLock(Path(directory) / "bridge.lock")
+    try:
+        lock.__enter__()
+    except SystemExit:
+        return True
+    lock.__exit__(None, None, None)
+    return False
+
+
+def status_report(server, directory):
+    """Read-only view of everything a single round produces. No model, no writes."""
+    directory = Path(directory)
+    cognition = read_json(directory / "cognition.json", {"experiences": [], "plans": []})
+    state = read_json(directory / "state.json", {})
+    snapshot = server.state()
+    rows = server.history(0)
+    events = []
+    if (directory / "events.jsonl").exists():
+        for line in (directory / "events.jsonl").read_text(encoding="utf-8").splitlines():
+            try:
+                events.append(json.loads(line))
+            except ValueError:
+                continue
+    decisions = [item for item in events if "result" in item]
+    last = decisions[-1] if decisions else None
+    plan_changes = [
+        {"plan_id": plan["id"], "seq": entry["seq"], "action": entry["action"],
+         "at": entry["at"]}
+        for plan in cognition.get("plans", []) for entry in plan.get("history", [])
+    ]
+    return {
+        "world": {
+            "save": snapshot.get("save"),
+            "rev": snapshot["rev"],
+            "time": snapshot["time"],
+            "map": snapshot["map"],
+            "tier": snapshot["tier"],
+            "items_in_map": len(snapshot["m"]["items"]),
+            "map_name": snapshot["m"].get("name"),
+        },
+        "player_commands": [
+            {"rev": row["rev"], "command": row["command"], "map": row.get("map")}
+            for row in rows if not is_zero_row(row)
+        ][-20:],
+        "zero_commands": [
+            {"rev": row["rev"], "command": row["command"], "map": row.get("map")}
+            for row in rows if is_zero_row(row)
+        ][-20:],
+        "plans": [
+            {"id": plan["id"], "status": plan["status"], "text": plan["text"],
+             "created_seq": plan.get("created_seq"),
+             "updated_seq": plan.get("updated_seq")}
+            for plan in cognition.get("plans", [])
+        ],
+        "plan_changes": plan_changes[-20:],
+        "latest_experience": (
+            {"decision_seq": cognition["experiences"][-1].get("decision_seq"),
+             "note": cognition["experiences"][-1].get("note")}
+            if cognition.get("experiences") else None),
+        "last_decision": last,
+        "credits_last_round": (
+            ((last or {}).get("result") or {}).get("usage", {}).get("credits")),
+        "decision_seq": state.get("decision_seq"),
+        "round_finished": not bridge_running(directory),
+        "bridge_running": bridge_running(directory),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description="Agent 0 与运行中的 V2 世界桥接")
     parser.add_argument("--server", default="http://127.0.0.1:3000")
@@ -514,6 +591,8 @@ def main():
                         help="只读取并打印观察，不调用模型，不改动世界")
     parser.add_argument("--prime", action="store_true",
                         help="只记录观察基线，不调用模型，不改动世界")
+    parser.add_argument("--status", action="store_true",
+                        help="只读查看世界、玩家操作、计划、上一轮回执与是否已结束")
     parser.add_argument("--authorize-model", action="store_true",
                         help="明确授权本轮发起一次真实模型调用")
     parser.add_argument("--expect-save", help="要求服务端存档文件名与该值一致")
@@ -522,6 +601,9 @@ def main():
     if not directory.is_absolute():
         directory = WORK / directory
     server = Server(args.server)
+    if args.status:
+        print(json.dumps(status_report(server, directory), ensure_ascii=False, indent=2))
+        return
     host = load_host(args.host) if args.host else None
     with BridgeLock(directory / "bridge.lock"):
         report = run_once(server, directory, host=host, dry_run=args.dry_run,

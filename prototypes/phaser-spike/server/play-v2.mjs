@@ -73,11 +73,14 @@ function commit(s, a, source = 'client') {
     throw e
   }
 }
-setInterval(() => {
-  const s = structuredClone(state)
-  tick(s)
-  commit(s)
-}, 1000)
+// Time only moves when a host asks for it. A shared-world session that must
+// stay frozen sets V2_NO_TICK=1 so nothing changes behind the player's back.
+if (process.env.V2_NO_TICK !== '1')
+  setInterval(() => {
+    const s = structuredClone(state)
+    tick(s)
+    commit(s)
+  }, 1000)
 createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
   const send = (data, status = 200) => {
